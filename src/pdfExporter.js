@@ -77,16 +77,36 @@ let precomputeTimer = null;
 let isPrecomputing = false;
 
 /**
- * Computes a deterministic hash for caching
+ * FNV-1a 32-bit hash — small, deterministic, fast enough for export cache keys.
+ */
+function fnv1aHex(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Computes a deterministic hash for caching.
+ * Covers the real rendered content (every question's text, options, answer and
+ * explanation) and every setting that can change the rendered output.
+ * (Previously the key used only section names + question COUNTS, and then only
+ * the LENGTH of that string — so two different papers with the same total
+ * length collided and a stale PDF was served. The old settings key also read
+ * keys that don't exist in DEF_SETTINGS, e.g. pageOrientation/coverEnabled.)
  */
 export function computeExportHash(mode, qualityId, options = {}) {
   const S = state.settings || {};
   const sections = state.data?.sections || [];
-  const contentKey = sections.map(s => `${s.name || ''}:${s.qs.length}`).join('|');
-  const settingsKey = `${S.theme || ''}:${S.palette || ''}:${S.pageOrientation || ''}:${S.pageSize || ''}:${S.wmType || ''}:${S.coverEnabled || ''}`;
+  const contentKey = sections.map(s => `${s.name || ''}|${(s.qs || []).map(q => [q.num ?? '', q.stem || '', (q.opts || []).join('~'), q.ans ?? '', q.expl || ''].join('^')).join('§')}`).join('¶');
+  const contentHash = fnv1aHex(contentKey);
+  const settingsKey = Object.keys(S).sort().map(k => `${k}=${JSON.stringify(S[k])}`).join('|');
+  const settingsHash = fnv1aHex(settingsKey);
   const rangeKey = options.singlePage ? `p${options.singlePage}` : (options.pageRange || 'all');
   const excludedKey = (options.excludedPages || state.excludedPages) ? Array.from(options.excludedPages || state.excludedPages).sort().join(',') : '';
-  return `exp_v7_${mode}_${qualityId}_${contentKey.length}_${settingsKey}_r${rangeKey}_ex${excludedKey}`;
+  return `exp_v8_${mode}_${qualityId}_c${contentHash}_s${settingsHash}_r${rangeKey}_ex${excludedKey}`;
 }
 
 /**
@@ -265,7 +285,7 @@ async function runExportPipeline(mode, options = {}) {
     await document.fonts.ready;
   }
 
-  const watermarkSrc = S.wmCustomLogo || '/medscope-watermark-default.png';
+  const watermarkSrc = S.wmCustomLogo || './medscope-watermark-default.png';
   if (watermarkSrc) {
     const preImg = new Image();
     preImg.src = watermarkSrc;

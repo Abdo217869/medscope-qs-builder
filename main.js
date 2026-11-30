@@ -503,12 +503,12 @@ function renderFileCards() {
         <div class="file-card-drag">⋮⋮</div>
         <div class="file-card-icon">${isImage ? '🖼️' : (file.extension === 'pdf' ? '📕' : '📄')}</div>
         <div class="file-card-info">
-          <div class="file-card-name" title="${file.name}">${file.name}</div>
+          <div class="file-card-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
           <div class="file-card-meta">
             <span>${sizeKB} KB</span> • 
             <span>${file.extension.toUpperCase()}</span> • 
             ${statusBadge}
-            ${file.statusMessage ? `<span class="file-status-msg">(${file.statusMessage})</span>` : ''}
+            ${file.statusMessage ? `<span class="file-status-msg">(${escapeHtml(file.statusMessage)})</span>` : ''}
           </div>
           ${file.status === 'reading' ? `
             <div class="file-progress-bar">

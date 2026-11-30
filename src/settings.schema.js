@@ -109,7 +109,7 @@ export const PRESETS = {
       optLayout: 'vertical',
       separator: 'dashed',
       wmType: 'image',
-      wmImg: '/medscope-watermark-default.png',
+      wmImg: './medscope-watermark-default.png',
       wmOp: 0.12,
       coverLogo: true,
       coverLayout: 'band'
@@ -137,7 +137,7 @@ export const PRESETS = {
       optLayout: 'vertical',
       separator: 'solid',
       wmType: 'image',
-      wmImg: '/medscope-watermark-default.png',
+      wmImg: './medscope-watermark-default.png',
       wmOp: 0.12,
       coverLogo: true,
       coverLayout: 'center'
@@ -169,7 +169,7 @@ export const PRESETS = {
       optLayout: 'vertical',
       separator: 'dotted',
       wmType: 'image',
-      wmImg: '/medscope-watermark-default.png',
+      wmImg: './medscope-watermark-default.png',
       wmOp: 0.10,
       coverLogo: true,
       coverLayout: 'minimal'
@@ -197,7 +197,7 @@ export const PRESETS = {
       optLayout: 'grid2',
       separator: 'diamond',
       wmType: 'image',
-      wmImg: '/medscope-watermark-default.png',
+      wmImg: './medscope-watermark-default.png',
       wmOp: 0.12,
       coverLogo: true,
       coverLayout: 'band'
@@ -225,7 +225,7 @@ export const PRESETS = {
       optLayout: 'vertical',
       separator: 'dashed',
       wmType: 'image',
-      wmImg: '/medscope-watermark-default.png',
+      wmImg: './medscope-watermark-default.png',
       wmOp: 0.12,
       coverLogo: true,
       coverLayout: 'center'

@@ -35,7 +35,7 @@ describe('End-to-End DOM Integration Test', () => {
 
     const brandLogo = document.querySelector('.brand-logo-img');
     expect(brandLogo).not.toBeNull();
-    expect(brandLogo.getAttribute('src')).toBe('/medscope-eagle.svg');
+    expect(brandLogo.getAttribute('src')).toBe('./medscope-eagle.svg');
 
     // 2. Verify Sidebar Tabs
     const tabs = document.querySelectorAll('.tabs-nav button');

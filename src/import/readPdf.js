@@ -7,7 +7,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
  */
 export function setupPdfWorker() {
   if (typeof window !== 'undefined' && pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
-    pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.mjs';
+    pdfjs.GlobalWorkerOptions.workerSrc = './pdfjs/pdf.worker.mjs';
   }
 }
 
