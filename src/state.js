@@ -230,7 +230,9 @@ try {
     state.settings.wmType = 'image';
   }
   // Ensure default watermark points to Medscope default logo if empty or default or idb placeholder
-  if (!state.settings.wmImg || state.settings.wmImg === '/medscope-watermark-default.png' || state.settings.wmImg === 'idb:custom_logo') {
+  // (accepts the old absolute '/medscope-watermark-default.png' too, for settings
+  // saved before the sub-path hosting fix — DEFAULT_MEDSCOPE_LOGO is relative)
+  if (!state.settings.wmImg || state.settings.wmImg === '/medscope-watermark-default.png' || state.settings.wmImg === './medscope-watermark-default.png' || state.settings.wmImg === 'idb:custom_logo') {
     state.settings.wmImg = DEFAULT_MEDSCOPE_LOGO;
   }
   // If opacity was old 0.08 or 0.12, upgrade to 0.16 for comfortable visibility
