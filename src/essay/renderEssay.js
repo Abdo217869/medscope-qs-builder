@@ -1,6 +1,7 @@
 // src/essay/renderEssay.js - Comprehensive Essay & Written Question HTML Renderer
 import { esc, isSoft, numLabel } from '../paper.js';
 import { renderTableHTML } from './tables.js';
+import { questionImageHTML } from '../questionImages.js';
 
 /**
  * Checks whether a question should be rendered as an essay/written question
@@ -282,6 +283,7 @@ export function renderEssayQuestionHTML(q, n, isAns = false, S = {}) {
         ${stemWrapHTML}
         ${marksBadge}
       </div>
+      ${questionImageHTML(q)}
       ${tfHTML}
       ${partsHTML}
       ${questionAnswerSpaceHTML}
@@ -355,6 +357,7 @@ export function splitQuestionIntoFragments(q, n, isAns = false, S = {}) {
           ${stemWrapHTML}
           ${marksBadge}
         </div>
+        ${questionImageHTML(q)}
       </div>
     `
   });

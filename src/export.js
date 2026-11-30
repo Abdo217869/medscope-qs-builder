@@ -199,6 +199,7 @@ export const EXPORT_HANDLERS = [
             label: q.label,
             marks: q.marks || 0,
             stem: q.stem,
+            image: q.image || null,
             parts: q.parts || [],
             options: q.opts || [],
             answer: q.ans !== null && q.ans !== undefined ? (LET[q.ans] || q.ans) : q.answer,

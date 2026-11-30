@@ -6,3 +6,4 @@ playwright-report/
 .cache/
 *.log
 .DS_Store
+reference/

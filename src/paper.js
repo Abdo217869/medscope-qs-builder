@@ -5,6 +5,7 @@ import { state, getViewData } from './state.js';
 import { paginate, MM, getPageDimensions } from './paginate.js';
 import { generateQrSvg } from './qrHelper.js';
 import { isEssayQuestion, renderEssayQuestionHTML, splitQuestionIntoFragments } from './essay/renderEssay.js';
+import { questionImageHTML } from './questionImages.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, c => ({
@@ -259,7 +260,7 @@ export function qHTML(q, n, isAns, S = state.settings) {
   const sepStyle = S.separator || 'dashed';
   const sepClass = `sep-${sepStyle}`;
 
-  return `<div class="q ${sepClass}"><div class="qt">${numDisplay}<span class="q-stem">${esc(q.stem)}</span></div><div class="opts ${optLayoutClass}">${optsHTML}${explHTML}</div></div>`;
+  return `<div class="q ${sepClass}"><div class="qt">${numDisplay}<span class="q-stem">${esc(q.stem)}</span></div>${questionImageHTML(q)}<div class="opts ${optLayoutClass}">${optsHTML}${explHTML}</div></div>`;
 }
 
 export function formatTotalQuestions(count, S = {}, secs = []) {

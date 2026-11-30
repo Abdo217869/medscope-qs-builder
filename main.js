@@ -12,6 +12,7 @@ import { downloadDirectPDF, scheduleBackgroundPrecompute, cancelBackgroundPrecom
 import { processMultipleFiles } from './src/import/fileProcessor.js';
 import { renderReportCardHTML, renderProblemsPanelHTML, bindProblemEvents, getProblemsData } from './src/problems.js';
 import { SOCIAL_LINKS } from './src/config/links.js';
+import { ensureQuestionImages, formatImageMarker } from './src/questionImages.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -304,6 +305,8 @@ function syncFromState() {
     if (s.name) lines.push(`# ${s.name}`);
     s.qs.forEach((q, idx) => {
       lines.push(`${idx + 1}- ${q.stem}`);
+      const imgMarker = formatImageMarker(q);
+      if (imgMarker) lines.push(imgMarker);
       q.opts.forEach((opt, oIdx) => {
         const letter = 'abcdefgh'[oIdx];
         const isAns = (q.ans === oIdx);
@@ -341,6 +344,7 @@ export function renderView() {
   viewContainer.onclick = null;
   viewContainer.oninput = null;
   viewContainer.onchange = null;
+  viewContainer.onpaste = null;
 
   const currentView = state.view;
 
@@ -353,6 +357,11 @@ export function renderView() {
     viewContainer.innerHTML = renderPagesHTML(isAnswers);
     state.settings.essayAnswerSpace = originalSpace;
     fitZoom();
+    // Stored question images load async from IndexedDB: re-render once when
+    // any arrive so they appear in the preview (first render is immediate).
+    ensureQuestionImages(state.data.sections).then(loaded => {
+      if (loaded > 0) renderView();
+    }).catch(() => {});
   } else if (currentView === 'edit') {
     viewContainer.innerHTML = renderEditorHTML();
     bindEditorEvents(
