@@ -1,5 +1,7 @@
 // parser.js - Pure parsing logic for Medscope Question Sheet Builder
 
+import { RE_IMAGE_MARKER } from './questionImages.js';
+
 export const LET = 'abcdefgh';
 
 export function normalizeDigits(str) {
@@ -101,7 +103,7 @@ export function parse(text, keyText) {
   });
   const junk = new Set();
   cnt.forEach((n, l) => {
-    if (n >= 3 && l.length > 3 && !/^Qs$/i.test(l) && !RE_Q.test(l) && !RE_OPT.test(l)) {
+    if (n >= 3 && l.length > 3 && !/^Qs$/i.test(l) && !RE_Q.test(l) && !RE_OPT.test(l) && !RE_IMAGE_MARKER.test(l)) {
       junk.add(l);
     }
   });
@@ -204,6 +206,13 @@ export function parse(text, keyText) {
     if (cur && (m = l.match(RE_EXP))) {
       cur.expl = m[1];
       mode = 'expl';
+      continue;
+    }
+
+    // Image marker line: "[Image: qimg_x]" attaches a stored image to the
+    // current question (the binary lives in IndexedDB under that id).
+    if (cur && (m = l.match(RE_IMAGE_MARKER))) {
+      cur.image = `idb:${m[1]}`;
       continue;
     }
 

@@ -4,6 +4,7 @@ import { classifyQuestion } from './classify.js';
 import { splitAnswerKeySection, parseAnswerKeyText, matchAnswersToQuestions, normalizeKey } from './answers.js';
 import { generateQuestionId } from './model.js';
 import { isTableLine, parseTableBlock } from './tables.js';
+import { RE_IMAGE_MARKER } from '../questionImages.js';
 
 // Regex for Question Headings / Labels:
 // Q1.1, Q1.3, Q 1.3, Q1-3, Question 1.3, 1.3-, Case 4:, Scenario 2, س1, السؤال 3
@@ -246,6 +247,14 @@ export function parseDocument(rawText, keyText = '', options = {}) {
     }
 
     if (!currentQ) continue;
+
+    // Image marker line: "[Image: qimg_x]" attaches a stored image to the
+    // current question (the binary lives in IndexedDB under that id).
+    const imageMatch = line.match(RE_IMAGE_MARKER);
+    if (imageMatch) {
+      currentQ.image = `idb:${imageMatch[1]}`;
+      continue;
+    }
 
     // Inside a Question: check for Sub-parts (a, b, c, d...)
     const subMatch = line.match(RE_SUBPART_LINE);

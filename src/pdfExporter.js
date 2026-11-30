@@ -3,6 +3,7 @@ import { state, getViewData, parsePageRange } from './state.js';
 import { renderPagesHTML } from './paper.js';
 import { showToast } from './export.js';
 import { ProgressTask } from './progressTask.js';
+import { ensureQuestionImages } from './questionImages.js';
 
 let cachedExportLibs = null;
 async function loadExportLibs() {
@@ -100,7 +101,10 @@ function fnv1aHex(str) {
 export function computeExportHash(mode, qualityId, options = {}) {
   const S = state.settings || {};
   const sections = state.data?.sections || [];
-  const contentKey = sections.map(s => `${s.name || ''}|${(s.qs || []).map(q => [q.num ?? '', q.stem || '', (q.opts || []).join('~'), q.ans ?? '', q.expl || ''].join('^')).join('§')}`).join('¶');
+  // The image reference is part of the content: a fresh id is generated on
+  // every attach/replace, so changing only an image changes the hash and
+  // can never serve a stale cached PDF.
+  const contentKey = sections.map(s => `${s.name || ''}|${(s.qs || []).map(q => [q.num ?? '', q.stem || '', (q.opts || []).join('~'), q.ans ?? '', q.expl || '', q.image || ''].join('^')).join('§')}`).join('¶');
   const contentHash = fnv1aHex(contentKey);
   const settingsKey = Object.keys(S).sort().map(k => `${k}=${JSON.stringify(S[k])}`).join('|');
   const settingsHash = fnv1aHex(settingsKey);
@@ -295,6 +299,9 @@ async function runExportPipeline(mode, options = {}) {
   if (signal?.aborted) throw new Error('Cancelled');
 
   // 2. Gather HTML of pages to render
+  // Question images live in IndexedDB: make sure they are in the memory
+  // cache first, otherwise the screenshot would render without them.
+  await ensureQuestionImages(sections);
   const isAnswers = (mode === 'as');
   let pagesHtml = '';
   if (mode === 'both') {

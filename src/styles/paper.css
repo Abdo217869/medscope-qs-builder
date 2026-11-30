@@ -119,6 +119,25 @@
   break-inside: avoid;
 }
 
+/* Per-question image: between the stem and the options. Explicit width/height
+   attributes on the <img> keep pagination measurement correct before the
+   image finishes loading; CSS caps it to the column width. */
+.q-img-wrap {
+  text-align: center;
+  margin: 6px 0 2px;
+  padding-inline-start: 1.7em;
+}
+
+.q-img {
+  max-width: 100%;
+  max-height: 340px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  display: inline-block;
+}
+
 .qt {
   display: flex;
   gap: 0.4em;
