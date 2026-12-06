@@ -118,7 +118,69 @@ export function isRedHex(hex) {
 }
 
 /**
- * Extracts clean question text with answers from Word .docx file
+ * MIME types the question-image pipeline can store (mirrors
+ * QIMG_SUPPORTED_TYPES in questionImages.js). Word also embeds EMF/WMF/BMP
+ * diagrams; browsers cannot display those, so they are counted, not extracted.
+ */
+const DOCX_SUPPORTED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+
+const DOCX_IMAGE_MIME_BY_EXT = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+/**
+ * Detects an image MIME type from magic bytes first (Word sometimes stores a
+ * JPEG under a `.tmp` name), falling back to the file extension.
+ * Returns '' when the type is unknown or unsupported.
+ */
+function sniffDocxImageMime(bytes, filename) {
+  if (bytes && bytes.length >= 12) {
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'image/png';
+    if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+      && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+  }
+  const name = String(filename || '').toLowerCase();
+  const dot = name.lastIndexOf('.');
+  const ext = dot >= 0 ? name.slice(dot) : '';
+  return DOCX_IMAGE_MIME_BY_EXT[ext] || '';
+}
+
+/**
+ * Parses word/_rels/document.xml.rels into rId -> target (e.g. media/image1.tmp)
+ */
+function parseDocxRels(relsXml) {
+  const map = new Map();
+  if (!relsXml) return map;
+  const relRegex = /<Relationship[^>]*\sId="([^"]+)"[^>]*Target="([^"]+)"/g;
+  let m;
+  while ((m = relRegex.exec(relsXml)) !== null) {
+    map.set(m[1], m[2]);
+  }
+  return map;
+}
+
+/**
+ * Placeholder line emitted in the extracted text where a docx image sits.
+ * fileProcessor replaces it with the real `[Image: qimg_x]` marker once the
+ * image is stored in IndexedDB.
+ */
+export function docxImagePlaceholder(relId) {
+  return `[Image: docx:${relId}]`;
+}
+
+/** Matches a leftover docx image placeholder line. */
+export const RE_DOCX_IMAGE_PLACEHOLDER = /^\[Image:\s*docx:([^\]]+)\]$/;
+
+/**
+ * Extracts clean question text with answers from Word .docx file.
+ * Embedded images (word/media/*) are extracted in document order: each one
+ * becomes an `[Image: docx:<rId>]` placeholder line in the text plus an entry
+ * in the returned `images` array, so the importer can store it and attach it
+ * to the question it sits under.
  */
 export function readDocx(buffer, options = {}) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
@@ -136,6 +198,8 @@ export function readDocx(buffer, options = {}) {
 
   const docXml = strFromU8(docFile);
   const numberingXml = unzipped['word/numbering.xml'] ? strFromU8(unzipped['word/numbering.xml']) : '';
+  const relsXml = unzipped['word/_rels/document.xml.rels'] ? strFromU8(unzipped['word/_rels/document.xml.rels']) : '';
+  const relTargets = parseDocxRels(relsXml);
 
   // Check embedded images
   const imageFiles = Object.keys(unzipped).filter(k => k.startsWith('word/media/'));
@@ -147,6 +211,8 @@ export function readDocx(buffer, options = {}) {
   const counters = new Map();
 
   const lines = [];
+  const images = [];
+  let unsupportedImageCount = 0;
   let paragraphCount = 0;
 
   // Walk elements inside w:body
@@ -295,6 +361,25 @@ export function readDocx(buffer, options = {}) {
       }
       lines.push(finalLine);
     }
+
+    // Embedded images: a paragraph holding only a drawing produced no text
+    // above, so it used to be silently dropped. Emit a placeholder line in
+    // its place so the importer can attach the image to this question.
+    // (Drawings inside table cells are not handled yet.)
+    const drawingMatches = [...content.matchAll(/<a:blip[^>]*r:embed="([^"]+)"|<v:imagedata[^>]*r:id="([^"]+)"/g)];
+    for (const dm of drawingMatches) {
+      const relId = dm[1] || dm[2];
+      const target = relTargets.get(relId);
+      if (!target) { unsupportedImageCount++; continue; }
+      const key = 'word/' + String(target).replace(/^\/+/, '').replace(/^word\//, '');
+      const bytes = unzipped[key];
+      if (!bytes) { unsupportedImageCount++; continue; }
+      const filename = String(target).split('/').pop();
+      const mime = sniffDocxImageMime(bytes, filename);
+      if (!DOCX_SUPPORTED_IMAGE_MIMES.includes(mime)) { unsupportedImageCount++; continue; }
+      images.push({ relId, filename, mime, bytes });
+      lines.push(docxImagePlaceholder(relId));
+    }
   }
 
   const resultText = lines.join('\n');
@@ -305,7 +390,10 @@ export function readDocx(buffer, options = {}) {
     metadata: {
       imageCount,
       paragraphCount,
-      hasImagesOnly
-    }
+      hasImagesOnly,
+      extractedImageCount: images.length,
+      unsupportedImageCount
+    },
+    images
   };
 }
