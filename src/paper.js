@@ -260,7 +260,9 @@ export function qHTML(q, n, isAns, S = state.settings) {
   const sepStyle = S.separator || 'dashed';
   const sepClass = `sep-${sepStyle}`;
 
-  return `<div class="q ${sepClass}"><div class="qt">${numDisplay}<span class="q-stem">${esc(q.stem)}</span></div>${questionImageHTML(q)}<div class="opts ${optLayoutClass}">${optsHTML}${explHTML}</div></div>`;
+  // Floating edit (Option B): tag the question with its stable id so a
+  // click on the sheet can jump to this question's editor card.
+  return `<div class="q ${sepClass}" data-qid="${esc(q.id || '')}"><div class="qt">${numDisplay}<span class="q-stem">${esc(q.stem)}</span></div>${questionImageHTML(q)}<div class="opts ${optLayoutClass}">${optsHTML}${explHTML}</div></div>`;
 }
 
 export function formatTotalQuestions(count, S = {}, secs = []) {
@@ -337,7 +339,7 @@ export function buildItems(secs, isAns, S = state.settings) {
     const coverHTML = `
       <div class="cover-content cover-layout-${coverLayout} ${borderClass} ${alignClass}">
         ${logoPos === 'top' ? logoHTML : ''}
-        <h1 ${titleStyle}>${esc(S.title)}</h1>
+        <h1 ${titleStyle} data-page-text="title">${esc(S.title)}</h1>
         ${logoPos === 'middle' ? logoHTML : ''}
         ${(S.subtitle || subtitleAnswers) ? `<h2 ${subStyle}>${esc(S.subtitle)}${subtitleAnswers}</h2>` : ''}
         ${totalQsHTML}
@@ -434,12 +436,12 @@ export function buildItems(secs, isAns, S = state.settings) {
       items.push({
         full: true,
         isSecCover: true,
-        html: `<div class="section-cover-page sec-layout-${secLayout}">${secLogoHTML}<h1>${esc(displayName)}${qCountText}</h1>${secSub}${ornaments}</div>`
+        html: `<div class="section-cover-page sec-layout-${secLayout}">${secLogoHTML}<h1 data-page-text="section" data-s="${sIdx}">${esc(displayName)}${qCountText}</h1>${secSub}${ornaments}</div>`
       });
     } else if (s.name) {
       items.push({
         keep: true,
-        html: `<div class="sh">${esc(s.name)}${qCountText}</div>`
+        html: `<div class="sh" data-page-text="section" data-s="${sIdx}">${esc(s.name)}${qCountText}</div>`
       });
     }
 
@@ -509,7 +511,7 @@ export function renderPagesHTML(isAns) {
       }
       const headerLogoSize = S.headerLogoSize || 18;
       const logoIcon = S.headerLogo ? `<img src="${esc(logoSrc)}" style="height:${headerLogoSize}px;width:auto;vertical-align:middle;margin-inline-end:6px;" alt="Logo">` : '';
-      headerHTML = `<div class="hdr hdr-align-${hAlign}"><span>${logoIcon}${esc(S.header)}</span></div>`;
+      headerHTML = `<div class="hdr hdr-align-${hAlign}" data-page-text="header"><span>${logoIcon}${esc(S.header)}</span></div>`;
     }
 
     // Footer HTML & Page numbering
@@ -524,7 +526,7 @@ export function renderPagesHTML(isAns) {
       }
       const footerSeparator = (footerText && pageNumText) ? ' • ' : '';
       const fAlign = S.footerAlign || 'center';
-      footerHTML = `<div class="ftr ftr-align-${fAlign}">${footerText}${footerSeparator}${pageNumText}</div>`;
+      footerHTML = `<div class="ftr ftr-align-${fAlign}" data-page-text="footer">${footerText}${footerSeparator}${pageNumText}</div>`;
     }
 
     // Watermark HTML
@@ -561,6 +563,7 @@ export function renderPagesHTML(isAns) {
         <span class="page-badge-pill">ص ${pageNumber}</span>
         <div class="page-action-buttons">
           <button type="button" class="btn-page-action download" data-download-page="${pageNumber}" title="تحميل هذه الصفحة فقط كـ PDF">📥 صفحة واحدة</button>
+          <button type="button" class="btn-page-action edit-page" data-fab-edit-page="${pageNumber}" title="عدّل على الصفحة: دوس على أي نص في الورقة عشان تروح لبطاقته">✏️ عدّل</button>
           <button type="button" class="btn-page-action ${isExcluded ? 'restore' : 'exclude'}" data-toggle-page="${pageNumber}" title="${isExcluded ? 'استعادة هذه الصفحة للـ PDF والطباعة' : 'استبعاد هذه الصفحة من ملف الـ PDF'}">
             ${isExcluded ? '↺ استعادة' : '🗑️ استبعاد'}
           </button>

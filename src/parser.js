@@ -356,6 +356,13 @@ export function parse(text, keyText) {
   flush();
   const secs = sections.filter(s => s.qs.length);
 
+  // Floating edit: stable per-question ids (jump from sheet to card).
+  // Deterministic by position, so a re-parse keeps the same ids as long as
+  // the order is unchanged. Essay questions already carry an id.
+  secs.forEach((s, si) => s.qs.forEach((q, qi) => {
+    if (!q.id) q.id = `q_${si}_${qi}`;
+  }));
+
   // groups (numbering restarts)
   let g = 0, prev = 0;
   secs.forEach(s =>

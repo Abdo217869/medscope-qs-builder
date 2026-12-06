@@ -8,8 +8,10 @@ import {
   formatImageMarker,
   getQuestionImageSrc,
   processQuestionImageFile,
-  removeQuestionImageByRef
+  deleteQuestionImageFully
 } from './questionImages.js';
+import { renderFabHTML, handleFabAction, closeFabMenus } from './floatingEdit.js';
+import { openQuestionImageCropper } from './imageCrop.js';
 
 /**
  * Attaches an image file to a question (file picker or paste). Stores the
@@ -23,7 +25,8 @@ async function attachQuestionImage(s, q, file, onUpdate) {
     const rec = await processQuestionImageFile(file);
     const old = targetQ.image;
     targetQ.image = `idb:${rec.id}`;
-    if (old && old !== targetQ.image) await removeQuestionImageByRef(old);
+    // Tree delete: a replaced crop also drops its (now orphaned) original.
+    if (old && old !== targetQ.image) await deleteQuestionImageFully(old, state.data.sections);
     renderStats();
     onUpdate && onUpdate();
   } catch (err) {
@@ -114,7 +117,7 @@ export function renderEditorHTML() {
       <div class="placeholder-icon">✏️</div>
       <h3>مفيش أسئلة لتعديلها</h3>
       <p>الصق الأسئلة أولاً في الخطوة الأولى، وستظهر هنا بطاقات التعديل.</p>
-    </div>`;
+    </div>` + renderFabHTML();
   }
 
   let h = `
@@ -187,6 +190,7 @@ export function renderEditorHTML() {
             ${thumb}
             <div class="ecard-image-actions">
               <label class="btn sm qimg-add-btn">🖼️ ${q.image ? 'تغيير الصورة' : 'إضافة صورة للسؤال'}<input type="file" class="qimg-file-input" data-s="${si}" data-q="${qi}" data-f="qimage" accept="image/png,image/jpeg,image/webp" hidden></label>
+              ${q.image ? `<button type="button" class="btn sm" data-act="cropimage" data-s="${si}" data-q="${qi}" title="قص الصورة (إزالة أجزاء مثل شريط المصدر)">✂️ قص الصورة</button>` : ''}
               ${q.image ? `<button type="button" class="btn sm danger" data-act="delimage" data-s="${si}" data-q="${qi}">✕ حذف الصورة</button>` : ''}
             </div>
             <span class="qimg-hint">أو الصق صورة (Ctrl+V) وأنت واقف على السؤال — PNG / JPG / WebP حتى 8 ميجا</span>
@@ -285,6 +289,7 @@ export function renderEditorHTML() {
     `;
   });
 
+  h += renderFabHTML();
   return h;
 }
 
@@ -385,6 +390,15 @@ export function bindEditorEvents(onSync, onUpdate, hostEl) {
   };
 
   container.onclick = (e) => {
+    // Floating edit button menu (Option A): actions live on [data-fab-act].
+    const fabBtn = e.target.closest('[data-fab-act]');
+    if (fabBtn) {
+      handleFabAction(fabBtn.dataset.fabAct, { container, onUpdate });
+      return;
+    }
+    // Clicking anywhere else in the editor closes an open FAB menu.
+    closeFabMenus(container);
+
     const btn = e.target.closest('[data-act], #btnSync, #btnBulkToMCQ, #btnBulkToEssay');
     if (!btn) return;
 
@@ -442,7 +456,17 @@ export function bindEditorEvents(onSync, onUpdate, hostEl) {
     } else if (act === 'delimage' && targetQ) {
       const old = targetQ.image;
       targetQ.image = '';
-      if (old) removeQuestionImageByRef(old);
+      // Tree delete: also drops the un-cropped original of a cropped image.
+      if (old) deleteQuestionImageFully(old, state.data.sections);
+    } else if (act === 'cropimage' && targetQ) {
+      // Canva-like crop (imageCrop.js): opens the cropper for this question;
+      // apply/reset update the question image and re-render via onUpdate.
+      // The question is re-resolved by (s, q) inside the callbacks, so a
+      // re-parse while the modal is open cannot stale it.
+      openQuestionImageCropper(
+        () => state.data.sections[s]?.qs[q],
+        () => { renderStats(); onUpdate && onUpdate(); }
+      );
     } else if (act === 'up' && q > 0) {
       [sec.qs[q - 1], sec.qs[q]] = [sec.qs[q], sec.qs[q - 1]];
     } else if (act === 'down' && q < sec.qs.length - 1) {
