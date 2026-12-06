@@ -7,6 +7,7 @@ import { renderPagesHTML, fitZoom } from './src/paper.js';
 import { renderStats } from './src/stats.js';
 import { buildSettingsUI } from './src/settings.js';
 import { renderEditorHTML, bindEditorEvents } from './src/editor.js';
+import { jumpToQuestion, jumpToSection, togglePageEditMode, handlePageEditClick } from './src/floatingEdit.js';
 import { renderExportHTML, bindExportEvents, showToast } from './src/export.js';
 import { downloadDirectPDF, scheduleBackgroundPrecompute, cancelBackgroundPrecompute, setExportQuality, updateQualityUI } from './src/pdfExporter.js';
 import { processMultipleFiles } from './src/import/fileProcessor.js';
@@ -1002,6 +1003,19 @@ export function init() {
 
   // Event delegation on view container for page-level actions
   $('#view')?.addEventListener('click', (e) => {
+    // Floating edit (Option B): "edit on the page" — the ✏️ button on a
+    // sheet's toolbar toggles edit mode for that sheet; clicks on texts
+    // jump to their editor card (questions) or open the quick-edit panel
+    // (cover title / header / footer). Falls through to the download /
+    // exclude handlers below when the click hit nothing editable.
+    const editPageBtn = e.target.closest('[data-fab-edit-page]');
+    if (editPageBtn) {
+      togglePageEditMode(editPageBtn.closest('.page'));
+      return;
+    }
+    const editingPage = e.target.closest('.page.fab-editing');
+    if (editingPage && handlePageEditClick(e, editingPage)) return;
+
     const dlBtn = e.target.closest('[data-download-page]');
     if (dlBtn) {
       const pNum = parseInt(dlBtn.dataset.downloadPage, 10);
@@ -1023,6 +1037,32 @@ export function init() {
       }
       return;
     }
+  });
+
+  // Floating edit navigation (CustomEvents from floatingEdit.js — it never
+  // imports main.js, so jumps round-trip through the document: the card
+  // may live in the other step's editor, so switch the view first, then
+  // jump after the re-render).
+  document.addEventListener('fab:goto-preview', () => {
+    setStep(3);
+    setView('qs');
+  });
+  document.addEventListener('fab:jump-to-question', (e) => {
+    const d = (e.detail || {});
+    if (!d.qid && (d.s == null || d.q == null)) return;
+    if (!document.getElementById('step3')?.hidden) setView('edit');
+    else setStep(2);
+    setTimeout(() => { jumpToQuestion(d.qid || '', null, { s: d.s, q: d.q }); }, 90);
+  });
+  document.addEventListener('fab:jump-to-section', (e) => {
+    const s = e.detail && e.detail.s;
+    if (s == null) return;
+    if (!document.getElementById('step3')?.hidden) setView('edit');
+    else setStep(2);
+    setTimeout(() => { jumpToSection(s); }, 90);
+  });
+  document.addEventListener('fab:settings-changed', () => {
+    renderAll();
   });
 
   // Drop Zone Drag & Drop and File Selection

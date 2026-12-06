@@ -228,3 +228,40 @@ export async function removeQuestionImageByRef(ref) {
   }
   return true;
 }
+
+/** Loads a stored image record (memory cache first, then IndexedDB). */
+export async function getQuestionImageRecord(id) {
+  if (!id) return null;
+  const cached = imageCache.get(id);
+  if (cached) return cached;
+  try {
+    const record = await getAsset(questionImageKey(id));
+    if (record && record.dataUrl) {
+      imageCache.set(id, record);
+      return record;
+    }
+  } catch (e) {
+    // Missing/corrupt image — callers treat null as "no image".
+  }
+  return null;
+}
+
+/**
+ * Deletes a question image and, when it is a crop, its original too — but
+ * only when no other question still references the original (the same
+ * image id may be shared by several questions, see the marker tests).
+ * `sections` is the live state (the caller clears the ref first).
+ */
+export async function deleteQuestionImageFully(ref, sections) {
+  const id = imageIdFromRef(ref);
+  if (!id) return false;
+  const rec = await getQuestionImageRecord(id);
+  await removeQuestionImageByRef(ref);
+  if (rec && rec.origId) {
+    const stillUsed = (sections || []).some(s =>
+      (s.qs || []).some(q => imageIdFromRef(q.image) === rec.origId)
+    );
+    if (!stillUsed) await removeQuestionImageByRef(imageRefFromId(rec.origId));
+  }
+  return true;
+}
