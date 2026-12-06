@@ -124,6 +124,7 @@ export function renderEditorHTML() {
         <button class="btn sm" id="btnBulkToMCQ">كله اختيار من متعدد</button>
         <button class="btn sm" id="btnBulkToEssay">كله مقالي</button>
       </div>
+      <span class="editor-header-sep"></span>
       <button class="btn gold sm" id="btnSync">💾 حدّث النص من التعديلات</button>
     </div>
   `;
@@ -147,7 +148,7 @@ export function renderEditorHTML() {
       h += `
         <div class="ecard ${isNoAns ? 'noans' : ''} ${isEssay ? 'ecard-essay' : ''}" data-qid="${esc(q.id || '')}">
           <div class="ehead">
-            <div class="ehead-left" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="ehead-row1">
               <span class="q-badge">${esc(labelText)}${isNoAns ? ' <span class="unanswered-tag">⚠️ حدد الإجابة الصح</span>' : ''}</span>
               
               <select class="ecard-type-select" data-s="${si}" data-q="${qi}" data-f="type">
@@ -161,17 +162,17 @@ export function renderEditorHTML() {
                 <option value="compare" ${q.type === 'compare' ? 'selected' : ''}>مقارنة (Compare)</option>
                 <option value="calc" ${q.type === 'calc' ? 'selected' : ''}>مسألة وحسابات (Calc)</option>
               </select>
-
-              <div class="ecard-marks-wrap" style="display:inline-flex; align-items:center; gap:4px; font-size:12px;">
-                <label>الدرجة:</label>
-                <input type="number" class="ecard-marks-input" style="width:50px; padding:2px 4px; border-radius:4px; border:1px solid #ccc; font-weight:700;" data-s="${si}" data-q="${qi}" data-f="marks" min="0" max="100" value="${q.marks || 0}">
-              </div>
             </div>
-
-            <div class="ecard-actions">
-              <button class="btn sm" data-act="up" data-s="${si}" data-q="${qi}" title="نقل لأعلى" ${qi === 0 ? 'disabled' : ''}>↑</button>
-              <button class="btn sm" data-act="down" data-s="${si}" data-q="${qi}" title="نقل لأسفل" ${qi === s.qs.length - 1 ? 'disabled' : ''}>↓</button>
-              <button class="btn sm danger" data-act="del" data-s="${si}" data-q="${qi}" title="حذف السؤال">🗑️</button>
+            <div class="ehead-row2">
+              <div class="ecard-marks-wrap">
+                <label>الدرجة:</label>
+                <input type="number" class="ecard-marks-input" data-s="${si}" data-q="${qi}" data-f="marks" min="0" max="100" value="${q.marks || 0}">
+              </div>
+              <div class="ecard-actions">
+                <button class="btn sm" data-act="up" data-s="${si}" data-q="${qi}" title="نقل لأعلى" ${qi === 0 ? 'disabled' : ''}>↑</button>
+                <button class="btn sm" data-act="down" data-s="${si}" data-q="${qi}" title="نقل لأسفل" ${qi === s.qs.length - 1 ? 'disabled' : ''}>↓</button>
+                <button class="btn sm danger" data-act="del" data-s="${si}" data-q="${qi}" title="حذف السؤال">🗑️</button>
+              </div>
             </div>
           </div>
 
@@ -187,8 +188,8 @@ export function renderEditorHTML() {
             <div class="ecard-image-actions">
               <label class="btn sm qimg-add-btn">🖼️ ${q.image ? 'تغيير الصورة' : 'إضافة صورة للسؤال'}<input type="file" class="qimg-file-input" data-s="${si}" data-q="${qi}" data-f="qimage" accept="image/png,image/jpeg,image/webp" hidden></label>
               ${q.image ? `<button type="button" class="btn sm danger" data-act="delimage" data-s="${si}" data-q="${qi}">✕ حذف الصورة</button>` : ''}
-              <span class="qimg-hint">أو الصق صورة (Ctrl+V) وأنت واقف على السؤال — PNG / JPG / WebP حتى 8 ميجا</span>
             </div>
+            <span class="qimg-hint">أو الصق صورة (Ctrl+V) وأنت واقف على السؤال — PNG / JPG / WebP حتى 8 ميجا</span>
           </div>`;
           })()}
       `;
@@ -209,20 +210,19 @@ export function renderEditorHTML() {
           `;
         });
         h += `
-          </div>
-          <div class="erow erow-expl">
-            <span class="expl-label">الشرح:</span>
-            <input type="text" class="expl-text-input" data-s="${si}" data-q="${qi}" data-f="expl" value="${esc(q.expl || '')}" placeholder="تفسير أو شرح الإجابة (اختياري)...">
+            <div class="erow erow-expl">
+              <span class="expl-label">الشرح:</span>
+              <input type="text" class="expl-text-input" data-s="${si}" data-q="${qi}" data-f="expl" value="${esc(q.expl || '')}" placeholder="تفسير أو شرح الإجابة (اختياري)...">
+            </div>
           </div>
         `;
       } else {
         // Essay / Case / Mixed Editor
         if (q.parts && q.parts.length > 0) {
           h += `
-            <div class="ecard-parts-box" style="margin-top:10px; background:rgba(0,0,0,0.02); padding:10px; border-radius:8px; border:1px solid rgba(0,0,0,0.08);">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <strong style="font-size:12.5px;">الأجزاء والأسئلة الفرعية (${q.parts.length}):</strong>
-                <button class="btn sm" data-act="addpart" data-s="${si}" data-q="${qi}">➕ إضافة جزء فرعي</button>
+            <div class="ecard-parts-box">
+              <div class="parts-box-head">
+                <strong class="parts-box-title">الأجزاء والأسئلة الفرعية (${q.parts.length}):</strong>
               </div>
           `;
 
@@ -235,22 +235,26 @@ export function renderEditorHTML() {
             }
 
             h += `
-              <div class="part-edit-row" style="display:flex; flex-direction:column; gap:4px; padding:6px; background:#fff; border-radius:6px; margin-bottom:6px; border:1px solid #e2e8f0;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong style="width:24px;">(${esc(p.label)})</strong>
-                  <input type="text" class="part-text-input" style="flex:1;" data-s="${si}" data-q="${qi}" data-p="${pi}" data-f="part_text" value="${esc(p.text)}" placeholder="نص الجزء الفرعي...">
-                  <input type="number" class="part-marks-input" style="width:45px;" data-s="${si}" data-q="${qi}" data-p="${pi}" data-f="part_marks" value="${p.marks || 0}" min="0" title="الدرجة">
+              <div class="part-edit-row">
+                <div class="part-edit-top">
+                  <strong class="part-edit-label">(${esc(p.label)})</strong>
+                  <input type="text" class="part-text-input" data-s="${si}" data-q="${qi}" data-p="${pi}" data-f="part_text" value="${esc(p.text)}" placeholder="نص الجزء الفرعي...">
+                  <input type="number" class="part-marks-input" data-s="${si}" data-q="${qi}" data-p="${pi}" data-f="part_marks" value="${p.marks || 0}" min="0" title="الدرجة">
                   <button class="btn sm danger" data-act="delpart" data-s="${si}" data-q="${qi}" data-p="${pi}" title="حذف هذا الجزء">✕</button>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px; font-size:12px; margin-top:2px;">
-                  <span style="color:#64748b; white-space:nowrap;">الإجابة النموذجية:</span>
-                  <input type="text" class="part-ans-input" style="flex:1;" data-s="${si}" data-q="${qi}" data-p="${pi}" data-f="part_ans" value="${esc(ansText)}" placeholder="الإجابة النموذجية لهذا الجزء...">
+                <div class="part-ans-row">
+                  <span class="part-ans-label">الإجابة النموذجية:</span>
+                  <input type="text" class="part-ans-input" data-s="${si}" data-q="${qi}" data-p="${pi}" data-f="part_ans" value="${esc(ansText)}" placeholder="الإجابة النموذجية لهذا الجزء...">
                 </div>
               </div>
             `;
           });
 
-          h += `</div>`;
+          h += `
+              <div class="parts-box-foot">
+                <button class="btn sm" data-act="addpart" data-s="${si}" data-q="${qi}">➕ إضافة جزء فرعي</button>
+              </div>
+            </div>`;
         } else {
           // No parts: direct model answer textarea
           let directAns = '';
@@ -261,11 +265,11 @@ export function renderEditorHTML() {
           }
 
           h += `
-            <div style="margin-top:10px;">
-              <label style="font-size:12px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">الإجابة النموذجية (Model Answer):</label>
-              <textarea class="ecard-direct-ans" data-s="${si}" data-q="${qi}" data-f="direct_ans" rows="3" style="width:100%; border:1px solid #cbd5e1; border-radius:6px; padding:6px;" placeholder="اكتب الإجابة النموذجية هنا...">${esc(directAns)}</textarea>
+            <div class="direct-ans-wrap">
+              <label class="direct-ans-label">الإجابة النموذجية (Model Answer):</label>
+              <textarea class="ecard-direct-ans" data-s="${si}" data-q="${qi}" data-f="direct_ans" rows="3" placeholder="اكتب الإجابة النموذجية هنا...">${esc(directAns)}</textarea>
             </div>
-            <div style="margin-top:6px;">
+            <div class="direct-ans-foot">
               <button class="btn sm" data-act="addpart" data-s="${si}" data-q="${qi}">➕ تحويل لأجزاء فرعية (a, b, c)</button>
             </div>
           `;

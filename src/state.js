@@ -34,8 +34,11 @@ export const DEF_SETTINGS = {
   theme: 'soft',
   tint: true,
   bgColor: '#fffcf3',
-  title: 'Foundation',
-  subtitle: 'End Exam Qs 30',
+  title: 'End Blood 30 Qs',
+  subtitle: '',
+  settingsVersion: 2,
+  exportFilename: '',
+  template: 'gold-band',
   by: 'By: Medscope team',
   joinText: 'Join us',
   header: 'Dr Omar Medhat - Medscope Meetings',
@@ -115,7 +118,6 @@ export const DEF_SETTINGS = {
   coverQrSize: 84,
   coverQrLabel: 'Scan to join us',
 
-  secPages: true,
   secPageLayout: 'band',
   secPageLogo: true,
   secPageLogoSize: 80,
@@ -225,6 +227,16 @@ export function redoStyle() {
 try {
   const savedSettings = JSON.parse(store.get('mq.settings') || '{}');
   Object.assign(state.settings, savedSettings);
+  // Rebuild/clean-ui migration (settingsVersion 2): adopt the new global title
+  // 'End Blood 30 Qs' + empty subtitle for settings saved before this release
+  // (e.g. title 'ID2' / subtitle 'Community Practical Qs'). Runs once: only
+  // these two keys are touched, every other saved customization is kept.
+  if (savedSettings.settingsVersion !== 2) {
+    state.settings.title = 'End Blood 30 Qs';
+    state.settings.subtitle = '';
+    state.settings.settingsVersion = 2;
+    saveSettings();
+  }
   // Ensure watermark type is 'image' if it was empty or old prototype 'text'
   if (!state.settings.wmType || state.settings.wmType === 'text') {
     state.settings.wmType = 'image';

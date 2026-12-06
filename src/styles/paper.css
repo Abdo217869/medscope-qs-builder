@@ -72,7 +72,7 @@
   justify-content: center;
   pointer-events: none;
   opacity: var(--wo, 0.16);
-  z-index: 0;
+  z-index: 1;
   color: #8a8a8a;
 }
 
@@ -123,6 +123,8 @@
    attributes on the <img> keep pagination measurement correct before the
    image finishes loading; CSS caps it to the column width. */
 .q-img-wrap {
+  position: relative;
+  z-index: 0;
   text-align: center;
   margin: 6px 0 2px;
   padding-inline-start: 1.7em;
@@ -141,6 +143,31 @@
 .qt {
   display: flex;
   gap: 0.4em;
+}
+
+/* Rebuild/clean-ui: the watermark sits ABOVE question images but BELOW all
+   text, so the logo shows over photos (Q19/Q24 in the user's PDF) without
+   dimming stems, options, headers or the answer key. .q-img-wrap stays at
+   z-index 0, the watermark at 1, everything textual at 2. */
+.paper .qt,
+.paper .opts,
+.paper .sh,
+.paper .keygrid,
+.paper .essay-subparts-list,
+.paper .essay-model-ans-box,
+.paper .tf-options-row {
+  position: relative;
+  z-index: 2;
+}
+
+.paper .body.full > * {
+  position: relative;
+  z-index: 2;
+}
+
+.paper .hdr,
+.paper .ftr {
+  z-index: 2;
 }
 
 .qn {
@@ -777,6 +804,17 @@
   margin-top: 14px;
 }
 
+.cover-content.cover-layout-center {
+  justify-content: center;
+  padding: 40px 30px;
+}
+.cover-content.cover-layout-center h1 {
+  padding-bottom: 12px;
+  border-bottom: 2.5px solid var(--accent, #d4a343);
+  width: auto;
+  max-width: 90%;
+}
+
 /* Logo Wrappers & Shapes */
 .cover-logo-wrap {
   margin-bottom: 14px;
@@ -882,6 +920,17 @@
 }
 .section-cover-page.sec-layout-minimal {
   justify-content: center;
+}
+
+.section-cover-page.sec-layout-center {
+  justify-content: center;
+  padding: 40px 30px;
+}
+.section-cover-page.sec-layout-center h1 {
+  padding-bottom: 12px;
+  border-bottom: 2.5px solid var(--accent, #d4a343);
+  width: auto;
+  max-width: 90%;
 }
 .section-cover-page .qs {
   font-size: 20pt;

@@ -1694,6 +1694,7 @@ button {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 16px;
 }
 
 .style-history-actions,
@@ -3339,10 +3340,14 @@ button {
   gap: 16px;
   flex-wrap: wrap;
   padding: 14px 20px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(20, 23, 31, 0.92);
+  backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 1.25rem;
   margin-bottom: 24px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
 .editor-header-bar .hint {
@@ -3455,11 +3460,10 @@ button {
 
 .ehead {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   margin-bottom: 12px;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .q-badge {
@@ -4463,3 +4467,184 @@ button {
   color: #ffffff;
 }
 
+/* ==========================================================================
+   Rebuild/clean-ui: editor tidy-up + export filename bar
+   (extracted from inline styles in editor.js / new Step 3 field)
+   ========================================================================== */
+
+.ehead-row1,
+.ehead-row2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ecard-marks-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.ecard-marks-input {
+  width: 50px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+  font-weight: 700;
+}
+
+.editor-header-sep {
+  width: 1px;
+  align-self: stretch;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0 4px;
+}
+
+.ecard-image .qimg-hint {
+  display: block;
+  margin-top: 6px;
+}
+
+.ecard-options .erow-expl {
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.ecard-parts-box {
+  margin-top: 10px;
+  background: rgba(0, 0, 0, 0.02);
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.parts-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.parts-box-title {
+  font-size: 12.5px;
+}
+
+.parts-box-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.part-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #fff;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.part-edit-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.part-edit-label {
+  width: 24px;
+}
+
+.part-text-input {
+  flex: 1;
+}
+
+.part-marks-input {
+  width: 45px;
+}
+
+.part-ans-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.part-ans-label {
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.part-ans-input {
+  flex: 1;
+}
+
+.direct-ans-wrap {
+  margin-top: 10px;
+}
+
+.direct-ans-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.ecard-direct-ans {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 6px;
+}
+
+.direct-ans-foot {
+  margin-top: 6px;
+}
+
+/* Export filename bar (Step 3, above the hero download buttons) */
+.download-filename-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.download-filename-bar .filename-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ebebeb;
+  white-space: nowrap;
+}
+
+.download-filename-bar .filename-input {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #ffffff;
+  outline: none;
+}
+
+.download-filename-bar .filename-input:focus {
+  border-color: var(--accent-lime, #ccff00);
+}
+
+.download-filename-bar .filename-hint {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.45);
+}

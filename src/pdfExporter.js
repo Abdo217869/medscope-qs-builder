@@ -114,6 +114,35 @@ export function computeExportHash(mode, qualityId, options = {}) {
 }
 
 /**
+ * Single source of truth for export filenames (rebuild/clean-ui: the logic
+ * was duplicated in runExportPipeline and downloadDirectPDF).
+ * S.exportFilename (typed in the Step 3 filename field) replaces only the base
+ * title; the mode/range suffix is always derived from mode + options, so a
+ * cached blob can be re-downloaded under the current custom name.
+ * NOTE: 'both' + singlePage/pageRange keeps the historical 'questions' suffix
+ * (mode === 'as' ? 'answers' : 'questions') — preserved deliberately.
+ */
+export function sanitizeExportBaseTitle(title) {
+  return (title || 'Medscope').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_');
+}
+
+export function buildExportFilename(mode, options = {}) {
+  const S = state.settings || {};
+  const baseTitle = sanitizeExportBaseTitle((S.exportFilename || '').trim() || S.title);
+  let filename = `${baseTitle}-questions.pdf`;
+  if (mode === 'as') filename = `${baseTitle}-answers.pdf`;
+  if (mode === 'both') filename = `${baseTitle}-complete-exam-and-answers.pdf`;
+
+  if (options.singlePage) {
+    filename = `${baseTitle}-${mode === 'as' ? 'answers' : 'questions'}-page-${options.singlePage}.pdf`;
+  } else if (options.pageRange && options.pageRange.trim() && options.pageRange.trim().toLowerCase() !== 'all') {
+    const rangeSlug = options.pageRange.replace(/[^0-9,-]/g, '').replace(/,/g, '_');
+    filename = `${baseTitle}-${mode === 'as' ? 'answers' : 'questions'}-pages-${rangeSlug}.pdf`;
+  }
+  return filename;
+}
+
+/**
  * Updates UI badges when precomputed files are ready
  */
 function updatePrecomputeUI(mode, ready) {
@@ -252,21 +281,12 @@ async function runExportPipeline(mode, options = {}) {
   if (!sections.length) throw new Error('لا توجد أسئلة لتحميلها');
 
   const S = state.settings || {};
-  const baseTitle = (S.title || 'Medscope').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_');
-  let filename = `${baseTitle}-questions.pdf`;
-  if (mode === 'as') filename = `${baseTitle}-answers.pdf`;
-  if (mode === 'both') filename = `${baseTitle}-complete-exam-and-answers.pdf`;
-
-  if (options.singlePage) {
-    filename = `${baseTitle}-${mode === 'as' ? 'answers' : 'questions'}-page-${options.singlePage}.pdf`;
-  } else if (options.pageRange && options.pageRange.trim() && options.pageRange.trim().toLowerCase() !== 'all') {
-    const rangeSlug = options.pageRange.replace(/[^0-9,-]/g, '').replace(/,/g, '_');
-    filename = `${baseTitle}-${mode === 'as' ? 'answers' : 'questions'}-pages-${rangeSlug}.pdf`;
-  }
+  const filename = buildExportFilename(mode, options);
 
   const cacheKey = computeExportHash(mode, qualityId, options);
   if (exportBlobCache.has(cacheKey)) {
-    return exportBlobCache.get(cacheKey);
+    const hit = exportBlobCache.get(cacheKey);
+    return { ...hit, filename };
   }
 
   // Capability-based scale & iOS clamp
@@ -573,12 +593,14 @@ export async function downloadDirectPDF(mode = 'qs', options = {}) {
 
   const cacheKey = computeExportHash(mode, currentQuality, options);
   const S = state.settings || {};
-  const baseTitle = (S.title || 'Medscope').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_');
+  const baseTitle = sanitizeExportBaseTitle(S.title);
+  const filename = buildExportFilename(mode, options);
 
-  // Instant Cache Hit (< 0.1s)
+  // Instant Cache Hit (< 0.1s) — the blob is reused, but the download name is
+  // rebuilt from the current custom filename so a renamed export is honored.
   if (exportBlobCache.has(cacheKey)) {
     const cached = exportBlobCache.get(cacheKey);
-    triggerDownloadOrShare(cached.blob, cached.filename, baseTitle);
+    triggerDownloadOrShare(cached.blob, filename, baseTitle);
     showToast(`تم التحميل فوراً من الذاكرة ✓ (${cached.sizeMB} MB)`);
     return;
   }

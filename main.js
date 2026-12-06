@@ -2,7 +2,7 @@
 
 import { parse, richLines, LET } from './src/parser.js';
 import { parseDocument } from './src/essay/parseEssay.js';
-import { state, store, SAMPLE_TEXT, syncLogoFromIDB, parsePageRange, togglePageExclusion, restoreAllPages, setExcludedPages } from './src/state.js';
+import { state, store, SAMPLE_TEXT, syncLogoFromIDB, parsePageRange, togglePageExclusion, restoreAllPages, setExcludedPages, saveSettings } from './src/state.js';
 import { renderPagesHTML, fitZoom } from './src/paper.js';
 import { renderStats } from './src/stats.js';
 import { buildSettingsUI } from './src/settings.js';
@@ -259,6 +259,23 @@ export function renderStep3() {
   if (exportHost) {
     exportHost.innerHTML = renderExportHTML();
     bindExportEvents();
+  }
+
+  // Rebuild/clean-ui: export filename field (Step 3). The input lives in static
+  // HTML, so wire it once; sync its value on every Step 3 render (e.g. after
+  // a settings reset). Typing saves to S.exportFilename, which the exporter
+  // uses as the file's base name.
+  const filenameInput = $('#inputExportFilename');
+  if (filenameInput) {
+    filenameInput.placeholder = state.settings.title ? `مثال: ${state.settings.title}` : 'مثال: End Blood 30 Qs';
+    filenameInput.value = state.settings.exportFilename || '';
+    if (!filenameInput.dataset.wired) {
+      filenameInput.dataset.wired = '1';
+      filenameInput.addEventListener('input', () => {
+        state.settings.exportFilename = filenameInput.value;
+        saveSettings();
+      });
+    }
   }
 
   updateSystemStatusTag();
