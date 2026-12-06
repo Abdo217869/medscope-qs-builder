@@ -295,6 +295,14 @@ export function readDocx(buffer, options = {}) {
       listPrefix = '• ';
     }
 
+    // Word Heading styles (Heading 1-3, Title) mark section titles: emit them
+    // as markdown headings so the parser creates a named section (and the
+    // export then shows a divider page). Plain bold text is NOT a heading —
+    // a bare word like "Histology" with no Heading style is still swallowed
+    // by the parser, so such files need real Heading styles (or "# Name").
+    const headingMatch = content.match(/<w:pStyle\s+[^>]*w:val="(Heading[1-3]|Title)"/i);
+    const headingPrefix = headingMatch ? '# ' : '';
+
     // Extract text runs: <w:r>...</w:r>
     const runRegex = /<w:r(?:\s+[^>]*)?>([\s\S]*?)<\/w:r>/g;
     let rMatch;
@@ -355,7 +363,7 @@ export function readDocx(buffer, options = {}) {
       .trim();
 
     if (cleanLine) {
-      let finalLine = listPrefix ? `${listPrefix}${cleanLine}` : cleanLine;
+      let finalLine = headingPrefix ? `${headingPrefix}${cleanLine}` : (listPrefix ? `${listPrefix}${cleanLine}` : cleanLine);
       if (totalLen > 0 && (redLen / totalLen) > 0.6) {
         finalLine += ' ✓';
       }

@@ -1,6 +1,6 @@
 // src/settings.js - Deep Customization UI Engine with Presets, Palettes, Undo/Redo, and Logo Manager
 
-import { SETTINGS_SCHEMA, PRESETS, PALETTES } from './settings.schema.js';
+import { SETTINGS_SCHEMA, PRESETS, PALETTES, TEMPLATES } from './settings.schema.js';
 import {
   state,
   saveSettings,
@@ -26,6 +26,23 @@ function debouncedUpdate(onUpdate) {
   updateDebounceTimer = setTimeout(() => {
     if (onUpdate) onUpdate();
   }, 40);
+}
+
+/**
+ * Applies a one-click design template (Gold Band / Classic Frame / Editorial).
+ * Sets the template id + every visual setting it owns, saves, and rebuilds the
+ * settings UI + preview. Header/footer text is deliberately NOT touched by
+ * templates (presets own those keys).
+ */
+export function applyTemplate(templateId, onUpdate) {
+  const t = TEMPLATES[templateId];
+  if (!t) return;
+  pushStyleState();
+  Object.assign(state.settings, { template: templateId }, t.settings);
+  saveSettings();
+  buildSettingsUI(onUpdate);
+  onUpdate && onUpdate();
+  showToast(`تم تطبيق قالب "${t.name}" ✓`);
 }
 
 export function buildSettingsUI(onUpdate) {
@@ -261,6 +278,13 @@ export function buildSettingsUI(onUpdate) {
     </div>
   `;
   host.appendChild(navFilterWrap);
+
+  // Rebuild/clean-ui: the actions bar (undo/redo/reset/save/export/import) sits
+  // under the tabs + search, so the top toolbar keeps only the view pills +
+  // font stepper. Its listeners were wired above on the same nodes, so moving
+  // the node keeps them working.
+  const actionsBar = topToolbar.querySelector('.settings-actions-bar');
+  if (actionsBar) host.appendChild(actionsBar);
 
   // =========================================================================
   // 4. Iterate Schema Groups and Build Enhanced Controls
@@ -516,9 +540,13 @@ export function buildSettingsUI(onUpdate) {
         });
         controlEl.value = S[field.key] !== undefined ? S[field.key] : (field.default ?? '');
         controlEl.addEventListener('change', () => {
-          pushStyleState();
           let val = controlEl.value;
           if (field.key === 'cols' || typeof field.default === 'number') val = +val;
+          if (field.key === 'template') {
+            applyTemplate(val, onUpdate);
+            return;
+          }
+          pushStyleState();
           S[field.key] = val;
           saveSettings();
           debouncedUpdate(onUpdate);

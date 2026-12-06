@@ -339,7 +339,7 @@ export function buildItems(secs, isAns, S = state.settings) {
         ${logoPos === 'top' ? logoHTML : ''}
         <h1 ${titleStyle}>${esc(S.title)}</h1>
         ${logoPos === 'middle' ? logoHTML : ''}
-        <h2 ${subStyle}>${esc(S.subtitle)}${subtitleAnswers}</h2>
+        ${(S.subtitle || subtitleAnswers) ? `<h2 ${subStyle}>${esc(S.subtitle)}${subtitleAnswers}</h2>` : ''}
         ${totalQsHTML}
         ${dateHTML}
         ${examInfoHTML}
