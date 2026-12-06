@@ -1,12 +1,20 @@
 // src/import/fileProcessor.js - Unified File Import Controller
 
 import { readTxtBuffer } from './readTxt.js';
-import { readDocx } from './readDocx.js';
+import { readDocx, docxImagePlaceholder, RE_DOCX_IMAGE_PLACEHOLDER } from './readDocx.js';
 import { recognizeImage } from './ocr.js';
 import { mergeFiles } from './merge.js';
 import { getCachedFileExtraction, cacheFileExtraction } from '../idb.js';
+import { processQuestionImageFile } from '../questionImages.js';
 
 export const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.png', '.jpg', '.jpeg'];
+
+/**
+ * Bump when the extraction output changes shape, so files imported by an
+ * older version are re-extracted instead of served from cache.
+ * v2: docx embedded images are extracted and attached to their questions.
+ */
+const EXTRACTION_CACHE_VERSION = 'v2';
 
 /**
  * Validates file type and returns friendly message for unsupported formats
@@ -33,7 +41,7 @@ export async function processFile(file, onProgress = null) {
   const ext = validateFileType(file);
 
   // Check IndexedDB cache first for instant re-opening
-  const fileHash = `${file.name}_${file.size}_${file.lastModified}`;
+  const fileHash = `${EXTRACTION_CACHE_VERSION}_${file.name}_${file.size}_${file.lastModified}`;
   try {
     const cached = await getCachedFileExtraction(fileHash);
     if (cached && cached.text) {
@@ -56,7 +64,31 @@ export async function processFile(file, onProgress = null) {
   } else if (ext === '.docx') {
     if (onProgress) onProgress({ status: 'reading', message: 'جاري فك ضغط واستخراج نصوص Word...' });
     const docxRes = readDocx(buffer);
-    result = { name: file.name, text: docxRes.text, ext, metadata: docxRes.metadata };
+    let text = docxRes.text;
+    const docxImages = { attached: 0, failed: 0 };
+    if (docxRes.images && docxRes.images.length) {
+      if (onProgress) onProgress({ status: 'reading', message: 'جاري استخراج صور Word...' });
+      // Same image reused twice in the document is stored once.
+      const attachedByRelId = new Map();
+      for (const img of docxRes.images) {
+        try {
+          let qimgId = attachedByRelId.get(img.relId);
+          if (!qimgId) {
+            const imageFile = new File([img.bytes], img.filename || 'image', { type: img.mime });
+            const record = await processQuestionImageFile(imageFile);
+            qimgId = record.id;
+            attachedByRelId.set(img.relId, qimgId);
+          }
+          text = text.split(docxImagePlaceholder(img.relId)).join(`[Image: ${qimgId}]`);
+          docxImages.attached++;
+        } catch (e) {
+          docxImages.failed++;
+        }
+      }
+      // Any placeholder that could not be attached must not leak into the text.
+      text = text.split('\n').filter((line) => !RE_DOCX_IMAGE_PLACEHOLDER.test(line.trim())).join('\n');
+    }
+    result = { name: file.name, text, ext, metadata: { ...docxRes.metadata, docxImages } };
   } else if (ext === '.pdf') {
     const { readPdf } = await import('./readPdf.js');
     const pdfRes = await readPdf(buffer, (pageNum, totalPages) => {
