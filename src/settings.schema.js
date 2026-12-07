@@ -1262,7 +1262,7 @@ export const SETTINGS_SCHEMA = [
       { key: 'by', label: 'سطر الإعداد / الفريق', type: 'text', default: 'By: Medscope team' },
       { key: 'joinText', label: 'نص الانضمام والتواصل', type: 'text', default: 'Join us' },
       { key: 'coverQr', label: 'إدراج رمز QR Code تحت نص Join us', type: 'check', default: true },
-      { key: 'coverQrUrl', label: 'رابط أو نص الـ QR Code (تليجرام / فيسبوك / درايف)', type: 'text', default: 'https://t.me/medscope' },
+      { key: 'coverQrUrl', label: 'رابط أو نص الـ QR Code (تليجرام / فيسبوك / درايف)', type: 'text', default: 'https://linktr.ee/medscopers' },
       {
         key: 'coverQrSize',
         label: 'حجم رمز الـ QR Code (px)',
