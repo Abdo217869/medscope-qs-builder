@@ -10,13 +10,29 @@ export function showToast(message) {
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = message;
+  // Studio beginner-fixes (fix #15): dismiss button so a toast never has to
+  // sit over the preview until its timer runs out.
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close';
+  closeBtn.setAttribute('aria-label', 'إغلاق الإشعار');
+  closeBtn.textContent = '✕';
+  t.append(closeBtn);
   host.append(t);
-  setTimeout(() => {
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimeout(hideTimer);
     t.style.opacity = '0';
-    t.style.transform = 'translate(-50%, 10px)';
+    // Corner-safe: the toast host now sits in the bottom-right corner, so
+    // the toast slides vertically only (no translateX(-50%)).
+    t.style.transform = 'translateY(10px)';
     t.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
     setTimeout(() => t.remove(), 250);
-  }, 2000);
+  };
+  closeBtn.addEventListener('click', dismiss);
+  const hideTimer = setTimeout(dismiss, 2000);
 }
 
 export function downloadFile(filename, content, mimeType = 'text/plain;charset=utf-8') {

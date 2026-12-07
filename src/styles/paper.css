@@ -195,7 +195,7 @@
 }
 
 .o.ok.mk-hl {
-  background: #fff1a8;
+  background: var(--hl-c, #fef08a);
   color: var(--ac, #c00000);
 }
 
@@ -318,7 +318,7 @@
 }
 
 .t-soft .o.ok.mk-hl {
-  background: #fff1a8;
+  background: var(--hl-c, #fef08a);
   border-radius: 6px;
   padding: 0 0.4em;
 }

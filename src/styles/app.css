@@ -2472,7 +2472,8 @@ button {
 }
 
 .modern-field-number-box {
-  width: 58px;
+  width: 64px;
+  min-width: 64px;
   padding: 7px 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 10px;
@@ -2482,6 +2483,88 @@ button {
   text-align: center;
   font-size: 13.5px;
   box-sizing: border-box;
+}
+
+/* Studio beginner-fixes (fix #10): standalone number fields (e.g. max
+   questions per page) are wide enough to show their full value. */
+.modern-field-number {
+  width: 90px;
+  min-width: 90px;
+  padding: 9px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: #161a22;
+  color: #ffffff;
+  font-size: 13.5px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* Studio beginner-fixes (fix #3): hex text next to the colour swatch. */
+.modern-field-color-text {
+  width: 96px;
+  min-width: 96px;
+}
+
+/* Studio beginner-fixes (fix #15): dismiss button on each toast. */
+.toast-close {
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+/* Studio beginner-fixes (fix #5): a dependent control whose master toggle is
+   off — dimmed and non-interactive. */
+.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Studio beginner-fixes (fix #11): one-line explanations under controls and
+   at the top of a section. */
+.field-hint,
+.group-hint {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.5;
+  padding: 2px 0 4px;
+}
+.group-hint {
+  padding-bottom: 8px;
+}
+
+/* Studio beginner-fixes (fix #13): jump-to-preview actions + flash highlight. */
+.group-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-group-jump,
+.btn-sec-jump {
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #161a22;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.btn-group-jump:hover,
+.btn-sec-jump:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+@keyframes previewJumpFlash {
+  0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.55); }
+  100% { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); }
+}
+.preview-jump-flash {
+  animation: previewJumpFlash 1.5s ease-out;
 }
 
 .modern-field-number-box:focus {
@@ -2529,7 +2612,6 @@ button {
 .modern-field-text {
   flex: 1;
   min-width: 140px;
-  max-width: 250px;
   width: 100%;
   padding: 9px 14px;
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -3295,11 +3377,11 @@ button {
 #toastHost {
   position: fixed;
   bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 24px;
   z-index: 120;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
   pointer-events: none;
 }
