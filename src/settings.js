@@ -1,6 +1,6 @@
 // src/settings.js - Deep Customization UI Engine with Presets, Palettes, Undo/Redo, and Logo Manager
 
-import { SETTINGS_SCHEMA, PRESETS, PALETTES, TEMPLATES } from './settings.schema.js';
+import { SETTINGS_SCHEMA, PRESETS, PALETTES, TEMPLATES, getGroupDefaults } from './settings.schema.js';
 import {
   state,
   saveSettings,
@@ -12,7 +12,8 @@ import {
   saveCustomStyle,
   deleteCustomStyle,
   exportStylesJSON,
-  importStylesJSON
+  importStylesJSON,
+  normalizeSettingValue
 } from './state.js';
 import { processLogoFile, removeCustomLogo, DEFAULT_MEDSCOPE_LOGO } from './imageHelper.js';
 import { showToast } from './export.js';
@@ -26,6 +27,103 @@ function debouncedUpdate(onUpdate) {
   updateDebounceTimer = setTimeout(() => {
     if (onUpdate) onUpdate();
   }, 40);
+}
+
+// Studio beginner-fixes (fix #16): filter chips match the section titles 1:1 —
+// one tab per schema group, labelled with the group's own icon + title.
+export const SETTINGS_TABS = [
+  { tab: 'all', label: '✨ الكل' },
+  ...SETTINGS_SCHEMA.map(g => ({ tab: g.group, label: `${g.icon} ${g.title}` }))
+];
+
+// Studio beginner-fixes (fix #7): round a range/number value to the field's
+// step precision so stored values never carry float artifacts.
+function roundToStep(val, step) {
+  const s = Number(step) || 1;
+  const decimals = (String(s).split('.')[1] || '').length;
+  const f = Math.pow(10, decimals);
+  return Math.round(val * f) / f;
+}
+
+// Studio beginner-fixes (fix #3): validate a typed hex colour; expands
+// 3-digit codes (#abc -> #aabbcc). Returns the normalized code or null.
+function normalizeHexInput(v) {
+  const t = String(v || '').trim();
+  if (/^#[0-9a-f]{6}$/i.test(t)) return t.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(t)) {
+    return ('#' + t.slice(1).split('').map(c => c + c).join('')).toLowerCase();
+  }
+  return null;
+}
+
+// Studio beginner-fixes (fix #13): scroll the live preview to a part of the
+// sheet — cover, first divider, answer key, first question, or first page.
+// Switches the preview view when the target lives in another view.
+function findPreviewPage(target) {
+  const view = document.getElementById('view');
+  if (!view) return null;
+  let el = null;
+  if (target === 'cover') el = view.querySelector('.cover-content');
+  else if (target === 'divider') el = view.querySelector('.section-cover-page');
+  else if (target === 'key') el = view.querySelector('.keygrid');
+  else if (target === 'first-question') el = view.querySelector('.q');
+  else if (target === 'first-page') el = view.querySelector('.page[data-page="1"]');
+  if (!el) return null;
+  return el.closest ? (el.closest('.page') || el) : el;
+}
+
+function flashPreviewPage(page) {
+  if (!page) return false;
+  if (typeof page.scrollIntoView === 'function') {
+    page.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  page.classList.add('preview-jump-flash');
+  setTimeout(() => page.classList.remove('preview-jump-flash'), 1600);
+  return true;
+}
+
+export function jumpPreviewTo(target, onUpdate) {
+  const needView = target === 'key' ? 'as' : 'qs';
+  const doJump = () => flashPreviewPage(findPreviewPage(target));
+  if (state.view !== needView) {
+    state.view = needView;
+    if (onUpdate) onUpdate();
+    setTimeout(doJump, 250);
+    return;
+  }
+  if (!doJump() && onUpdate) {
+    onUpdate();
+    setTimeout(doJump, 250);
+  }
+}
+
+export function jumpPreviewToQuestion(sectionIdx, onUpdate) {
+  const sec = state.data?.sections?.[sectionIdx];
+  const firstQ = sec?.qs?.[0];
+  const doJump = () => {
+    const view = document.getElementById('view');
+    if (!view) return false;
+    let el = null;
+    if (firstQ?.id) {
+      const qid = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(firstQ.id) : String(firstQ.id).replace(/"/g, '\\"');
+      el = view.querySelector(`[data-qid="${qid}"]`);
+    }
+    if (!el) {
+      el = view.querySelector(`.section-cover-page h1[data-s="${sectionIdx}"]`) || view.querySelector('.q');
+    }
+    if (!el) return false;
+    return flashPreviewPage(el.closest ? (el.closest('.page') || el) : el);
+  };
+  if (state.view !== 'qs') {
+    state.view = 'qs';
+    if (onUpdate) onUpdate();
+    setTimeout(doJump, 250);
+    return;
+  }
+  if (!doJump() && onUpdate) {
+    onUpdate();
+    setTimeout(doJump, 250);
+  }
 }
 
 /**
@@ -51,9 +149,44 @@ export function buildSettingsUI(onUpdate) {
 
   // Preserve scroll position
   const prevScroll = host.scrollTop;
+
+  // Studio beginner-fixes (fix #12): remember which sections are open BEFORE
+  // clearing the host, so a rebuild (e.g. after a section reset) does not
+  // collapse them.
+  const openGroups = new Set();
+  host.querySelectorAll('.settings-group-accordion').forEach(d => { if (d.open) openGroups.add(d.dataset.group); });
+  const isFirstSettingsBuild = openGroups.size === 0 && host.querySelectorAll('.settings-group-accordion').length === 0;
+
   host.innerHTML = '';
 
   const S = state.settings;
+
+  // Studio beginner-fixes (fix #5): enable/disable dependent controls from
+  // their master toggle, without rebuilding the whole panel.
+  function isDepSatisfied(dep) {
+    const v = S[dep.key];
+    if (dep.values) return dep.values.includes(v);
+    if (dep.min !== undefined) return Number(v) >= dep.min;
+    return !!v;
+  }
+  function refreshDependents() {
+    host.querySelectorAll('[data-dep-key]').forEach(el => {
+      const dep = {
+        key: el.dataset.depKey,
+        values: el.dataset.depValues ? JSON.parse(el.dataset.depValues) : undefined,
+        min: el.dataset.depMin !== undefined ? +el.dataset.depMin : undefined
+      };
+      const ok = isDepSatisfied(dep);
+      el.classList.toggle('is-disabled', !ok);
+      el.querySelectorAll('input, select, button, textarea').forEach(c => { c.disabled = !ok; });
+    });
+  }
+
+  // Studio beginner-fixes (fix #14): update a control's displayed value in
+  // place, so quick actions (A+/A-) never destroy the button just clicked.
+  function syncFieldControl(key, value) {
+    host.querySelectorAll(`[data-key="${key}"]`).forEach(el => { el.value = value; });
+  }
 
   // =========================================================================
   // 1. Top Bento Quick Toolbar (History, Sheet Mode, Font Scaling, Styles)
@@ -70,11 +203,11 @@ export function buildSettingsUI(onUpdate) {
         <button type="button" class="btn-quick-pill ${state.view === 'spaces' ? 'active' : ''}" data-setview="spaces">📝 مساحات حل</button>
       </div>
 
-      <div class="quick-font-scaler" title="تكبير أو تصغير حجم خطوط الامتحان بسرعة">
+      <div class="quick-font-scaler" title="اختصار سريع: نفس حجم خط السؤال والخيارات في قسم «الخطوط والأحجام»">
         <span class="quick-bar-label">🔤 الخط:</span>
-        <button type="button" class="btn-font-step" id="btnFontDec" title="تصغير الخط 1pt">A−</button>
+        <button type="button" class="btn-font-step" id="btnFontDec" title="تصغير الخط 1pt" aria-label="تصغير حجم الخط 1pt">A−</button>
         <span class="font-current-val" id="lblCurrentFs">${S.fsStem || 15} pt</span>
-        <button type="button" class="btn-font-step" id="btnFontInc" title="تكبير الخط 1pt">A+</button>
+        <button type="button" class="btn-font-step" id="btnFontInc" title="تكبير الخط 1pt" aria-label="تكبير حجم الخط 1pt">A+</button>
       </div>
     </div>
 
@@ -123,7 +256,12 @@ export function buildSettingsUI(onUpdate) {
       S.fsStem = Math.max(10, curStem - 1);
       S.fsOpt = Math.max(9.5, curOpt - 1);
       saveSettings();
-      buildSettingsUI(onUpdate);
+      // Studio beginner-fixes (fix #14): update the controls in place instead
+      // of rebuilding the whole panel, so the button just clicked (and any
+      // reference to it) never goes stale.
+      syncFieldControl('fsStem', S.fsStem);
+      syncFieldControl('fsOpt', S.fsOpt);
+      topToolbar.querySelector('#lblCurrentFs').textContent = `${S.fsStem} pt`;
       onUpdate && onUpdate();
       showToast(`تم تصغير الخط إلى ${S.fsStem} pt`);
     }
@@ -137,7 +275,10 @@ export function buildSettingsUI(onUpdate) {
       S.fsStem = Math.min(24, curStem + 1);
       S.fsOpt = Math.min(23, curOpt + 1);
       saveSettings();
-      buildSettingsUI(onUpdate);
+      // Studio beginner-fixes (fix #14): see the A- handler above.
+      syncFieldControl('fsStem', S.fsStem);
+      syncFieldControl('fsOpt', S.fsOpt);
+      topToolbar.querySelector('#lblCurrentFs').textContent = `${S.fsStem} pt`;
       onUpdate && onUpdate();
       showToast(`تم تكبير الخط إلى ${S.fsStem} pt`);
     }
@@ -264,17 +405,7 @@ export function buildSettingsUI(onUpdate) {
       <button type="button" id="btnClearSettingsSearch" class="btn-clear-search" ${currentSettingsSearch ? '' : 'hidden'} title="مسح البحث">✕</button>
     </div>
     <div class="settings-nav-tabs" role="tablist">
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'all' ? 'active' : ''}" data-tab="all">✨ الكل</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'presets' ? 'active' : ''}" data-tab="presets">🌟 القوالب</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'palette' ? 'active' : ''}" data-tab="palette">🎨 الألوان</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'page' ? 'active' : ''}" data-tab="page">📐 الصفحة والهوامش</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'typography' ? 'active' : ''}" data-tab="typography">✍️ الخطوط والأسئلة</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'essay' ? 'active' : ''}" data-tab="essay">📝 المقالي والحالات</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'watermark' ? 'active' : ''}" data-tab="watermark">🦅 العلامة واللوجو</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'cover' ? 'active' : ''}" data-tab="cover">📖 صفحة الغلاف</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'dividers' ? 'active' : ''}" data-tab="dividers">📑 الصفحات الفاصلة</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'headerFooter' ? 'active' : ''}" data-tab="headerFooter">📑 الهيدر والفوتر</button>
-      <button type="button" class="settings-tab-btn ${currentSettingsTab === 'answers' ? 'active' : ''}" data-tab="answers">🎯 نموذج الإجابات</button>
+      ${SETTINGS_TABS.map(t => `<button type="button" class="settings-tab-btn ${currentSettingsTab === t.tab ? 'active' : ''}" data-tab="${t.tab}">${t.label}</button>`).join('')}
     </div>
   `;
   host.appendChild(navFilterWrap);
@@ -293,7 +424,9 @@ export function buildSettingsUI(onUpdate) {
     const details = document.createElement('details');
     details.className = 'settings-group-accordion';
     details.dataset.group = groupObj.group;
-    details.open = (groupIdx === 0 || groupIdx === 1 || groupObj.group === 'watermark');
+    details.open = isFirstSettingsBuild
+      ? (groupIdx === 0 || groupIdx === 1 || groupObj.group === 'watermark')
+      : openGroups.has(groupObj.group);
 
     const summary = document.createElement('summary');
     summary.className = 'group-summary';
@@ -305,18 +438,27 @@ export function buildSettingsUI(onUpdate) {
           <span class="group-title-text">${groupObj.title}</span>
         </span>
       </div>
-      <button type="button" class="btn-group-reset" data-group="${groupObj.group}" title="استرجاع افتراضيات هذه المجموعة فقط">↺ رجّع الافتراضي</button>
+      <span class="group-summary-actions">
+        ${groupObj.previewTarget ? `<button type="button" class="btn-group-jump" data-jump="${groupObj.previewTarget}" title="عرض هذا الجزء في المعاينة">👁 عرض</button>` : ''}
+        <button type="button" class="btn-group-reset" data-group="${groupObj.group}" title="استرجاع افتراضيات هذه المجموعة فقط">↺ رجّع الافتراضي</button>
+      </span>
     `;
+
+    summary.querySelector('.btn-group-jump')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      jumpPreviewTo(groupObj.previewTarget, onUpdate);
+    });
 
     summary.querySelector('.btn-group-reset')?.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       pushStyleState();
-      groupObj.fields.forEach(f => {
-        if (f.default !== undefined) {
-          S[f.key] = f.default;
-        }
-      });
+      // Studio beginner-fixes (fix #1): reset ONLY this group's own keys.
+      // getGroupDefaults is derived from this group's schema fields, so a
+      // reset can never leak into another section (the watermark group used
+      // to own the cover-logo keys).
+      Object.assign(S, getGroupDefaults(groupObj.group));
       saveSettings();
       buildSettingsUI(onUpdate);
       onUpdate && onUpdate();
@@ -327,6 +469,12 @@ export function buildSettingsUI(onUpdate) {
 
     const groupBody = document.createElement('div');
     groupBody.className = 'settings-group-body';
+    if (groupObj.hint) {
+      const hintEl = document.createElement('div');
+      hintEl.className = 'group-hint';
+      hintEl.textContent = `💡 ${groupObj.hint}`;
+      groupBody.appendChild(hintEl);
+    }
 
     groupObj.fields.forEach(field => {
       // ---------------------------------------------------------------------
@@ -345,7 +493,12 @@ export function buildSettingsUI(onUpdate) {
         };
 
         cardsWrap.innerHTML = field.options.map(p => {
-          const isActive = (S.theme === p.id || (p.id === 'large' && S.fsStem >= 18));
+          // Studio beginner-fixes (fix #2): the active preset tracks the
+          // last preset the user picked (S.preset), NOT the theme — applying
+          // a template changes the theme but must not move this indicator.
+          const isActive = (S.preset !== undefined)
+            ? (S.preset === p.id)
+            : (S.theme === p.id || (p.id === 'large' && S.fsStem >= 18));
           const icon = presetIcons[p.id] || '🎨';
           return `
             <div class="preset-card ${isActive ? 'active' : ''}" data-preset="${p.id}" role="radio" aria-checked="${isActive}">
@@ -373,6 +526,7 @@ export function buildSettingsUI(onUpdate) {
           if (pObj) {
             pushStyleState();
             Object.assign(S, pObj.settings);
+            S.preset = pId;
             saveSettings();
             buildSettingsUI(onUpdate);
             onUpdate && onUpdate();
@@ -381,6 +535,10 @@ export function buildSettingsUI(onUpdate) {
         });
 
         groupBody.appendChild(cardsWrap);
+        const presetHint = document.createElement('div');
+        presetHint.className = 'group-hint';
+        presetHint.textContent = '💡 قالب التصميم (بالأسفل) شكل كامل مستقل: اختياره يطبّق ألوانًا وخطوطًا وتخطيطًا دون تغيير الستايل المختار هنا.';
+        groupBody.appendChild(presetHint);
         return;
       }
 
@@ -434,6 +592,10 @@ export function buildSettingsUI(onUpdate) {
         });
 
         groupBody.appendChild(palWrap);
+        const palHint = document.createElement('div');
+        palHint.className = 'group-hint';
+        palHint.textContent = '💡 اختصار سريع — يضبط نفس ألوان قسم «تخصيص الألوان بالتفصيل» دفعة واحدة.';
+        groupBody.appendChild(palHint);
         return;
       }
 
@@ -443,6 +605,10 @@ export function buildSettingsUI(onUpdate) {
       if (field.type === 'logo-uploader') {
         const uploaderWrap = document.createElement('div');
         uploaderWrap.className = 'logo-uploader-card';
+        if (field.dependsOn) {
+          uploaderWrap.dataset.depKey = field.dependsOn.key;
+          if (field.dependsOn.values) uploaderWrap.dataset.depValues = JSON.stringify(field.dependsOn.values);
+        }
         const currentLogo = S.wmImg || DEFAULT_MEDSCOPE_LOGO;
 
         uploaderWrap.innerHTML = `
@@ -522,6 +688,23 @@ export function buildSettingsUI(onUpdate) {
       labelEl.className = 'field-label';
       labelEl.textContent = field.label;
 
+      // Studio beginner-fixes (fix #5): mark dependent rows so they can be
+      // dimmed + disabled while their master toggle is off.
+      if (field.dependsOn) {
+        row.dataset.depKey = field.dependsOn.key;
+        if (field.dependsOn.values) row.dataset.depValues = JSON.stringify(field.dependsOn.values);
+        if (field.dependsOn.min !== undefined) row.dataset.depMin = String(field.dependsOn.min);
+      }
+      // Studio beginner-fixes (fix #11): one-line explanation under the control.
+      const appendFieldHint = () => {
+        if (field.hint) {
+          const h = document.createElement('div');
+          h.className = 'field-hint';
+          h.textContent = `💡 ${field.hint}`;
+          groupBody.appendChild(h);
+        }
+      };
+
       let controlEl;
 
       // Select Dropdown
@@ -532,6 +715,11 @@ export function buildSettingsUI(onUpdate) {
         controlEl = document.createElement('select');
         controlEl.className = 'modern-field-select';
         controlEl.dataset.key = field.key;
+        controlEl.id = 'set-' + field.key;
+        // Studio beginner-fixes (fix #9): LTR direction for values like
+        // "1, 2, 3..." so RTL layout does not read them backwards.
+        if (field.dir) controlEl.setAttribute('dir', field.dir);
+        labelEl.htmlFor = controlEl.id;
         field.options.forEach(opt => {
           const optEl = document.createElement('option');
           optEl.value = opt.val;
@@ -549,6 +737,7 @@ export function buildSettingsUI(onUpdate) {
           pushStyleState();
           S[field.key] = val;
           saveSettings();
+          refreshDependents();
           debouncedUpdate(onUpdate);
         });
 
@@ -556,6 +745,7 @@ export function buildSettingsUI(onUpdate) {
         row.appendChild(labelEl);
         row.appendChild(selectWrap);
         groupBody.appendChild(row);
+        appendFieldHint();
         return;
       }
 
@@ -570,6 +760,11 @@ export function buildSettingsUI(onUpdate) {
         chk.type = 'checkbox';
         chk.className = 'modern-toggle-input';
         chk.dataset.key = field.key;
+        chk.id = 'set-' + field.key;
+        // Studio beginner-fixes (fix #6): every toggle gets a distinct
+        // accessible name (its label), not just its position on the page.
+        chk.setAttribute('aria-label', field.label);
+        labelEl.htmlFor = chk.id;
         chk.checked = isChecked;
 
         const sliderSpan = document.createElement('span');
@@ -584,6 +779,7 @@ export function buildSettingsUI(onUpdate) {
           S[field.key] = chk.checked;
           statusSpan.textContent = chk.checked ? 'مُفعّل' : 'معطّل';
           saveSettings();
+          refreshDependents();
           debouncedUpdate(onUpdate);
         });
 
@@ -594,6 +790,7 @@ export function buildSettingsUI(onUpdate) {
         row.appendChild(labelEl);
         row.appendChild(toggleLabel);
         groupBody.appendChild(row);
+        appendFieldHint();
         return;
       }
 
@@ -606,14 +803,20 @@ export function buildSettingsUI(onUpdate) {
         colorInput.type = 'color';
         colorInput.className = 'modern-field-color';
         colorInput.dataset.key = field.key;
+        colorInput.id = 'set-' + field.key;
+        colorInput.setAttribute('aria-label', field.label);
+        labelEl.htmlFor = colorInput.id;
         colorInput.value = S[field.key] || field.default || '#000000';
 
         const textInput = document.createElement('input');
         textInput.type = 'text';
         textInput.className = 'modern-field-color-text';
         textInput.dataset.key = field.key;
+        textInput.id = 'set-' + field.key + '-hex';
+        textInput.setAttribute('aria-label', field.label + ' (كود اللون)');
         textInput.value = colorInput.value;
 
+        colorInput.addEventListener('focus', () => { pushStyleState(); });
         colorInput.addEventListener('input', () => {
           textInput.value = colorInput.value;
           S[field.key] = colorInput.value;
@@ -621,14 +824,33 @@ export function buildSettingsUI(onUpdate) {
           debouncedUpdate(onUpdate);
         });
 
-        textInput.addEventListener('change', () => {
-          if (/^#[0-9a-f]{6}$/i.test(textInput.value)) {
-            pushStyleState();
-            colorInput.value = textInput.value;
-            S[field.key] = textInput.value;
+        // Studio beginner-fixes (fix #3): live-apply a valid hex as it is
+        // typed (no Enter needed), commit on blur; invalid text reverts.
+        textInput.addEventListener('focus', () => { pushStyleState(); });
+        textInput.addEventListener('input', () => {
+          const v = normalizeHexInput(textInput.value);
+          if (v) {
+            S[field.key] = v;
+            colorInput.value = v;
             saveSettings();
             debouncedUpdate(onUpdate);
           }
+        });
+        textInput.addEventListener('change', () => {
+          const v = normalizeHexInput(textInput.value);
+          if (v) {
+            S[field.key] = v;
+            colorInput.value = v;
+            textInput.value = v;
+            saveSettings();
+            debouncedUpdate(onUpdate);
+          } else {
+            textInput.value = colorInput.value;
+          }
+        });
+        textInput.addEventListener('blur', () => {
+          const v = normalizeHexInput(textInput.value);
+          if (v) { textInput.value = v; } else { textInput.value = colorInput.value; }
         });
 
         controlEl.appendChild(colorInput);
@@ -638,6 +860,9 @@ export function buildSettingsUI(onUpdate) {
         controlEl.type = 'text';
         controlEl.className = 'modern-field-text';
         controlEl.dataset.key = field.key;
+        controlEl.id = 'set-' + field.key;
+        controlEl.setAttribute('aria-label', field.label);
+        labelEl.htmlFor = controlEl.id;
         controlEl.value = S[field.key] !== undefined ? S[field.key] : (field.default ?? '');
         controlEl.addEventListener('input', () => {
           S[field.key] = controlEl.value;
@@ -652,6 +877,9 @@ export function buildSettingsUI(onUpdate) {
         slider.type = 'range';
         slider.className = 'modern-field-range';
         slider.dataset.key = field.key;
+        slider.id = 'set-' + field.key;
+        slider.setAttribute('aria-label', field.label);
+        labelEl.htmlFor = slider.id;
         slider.min = field.min;
         slider.max = field.max;
         slider.step = field.step || 1;
@@ -664,6 +892,8 @@ export function buildSettingsUI(onUpdate) {
         numBox.type = 'number';
         numBox.className = 'modern-field-number-box';
         numBox.dataset.key = field.key;
+        numBox.id = 'set-' + field.key + '-num';
+        numBox.setAttribute('aria-label', field.label);
         numBox.min = field.min;
         numBox.max = field.max;
         numBox.step = field.step || 1;
@@ -675,7 +905,9 @@ export function buildSettingsUI(onUpdate) {
 
         slider.addEventListener('input', () => {
           numBox.value = slider.value;
-          S[field.key] = +slider.value;
+          // Studio beginner-fixes (fix #7): round to the step precision so a
+          // stored opacity never reads 0.1599999964237213.
+          S[field.key] = normalizeSettingValue(field.key, roundToStep(+slider.value, field.step || 1));
           saveSettings();
           debouncedUpdate(onUpdate);
         });
@@ -683,7 +915,7 @@ export function buildSettingsUI(onUpdate) {
         numBox.addEventListener('change', () => {
           pushStyleState();
           slider.value = numBox.value;
-          S[field.key] = +numBox.value;
+          S[field.key] = normalizeSettingValue(field.key, roundToStep(+numBox.value, field.step || 1));
           saveSettings();
           debouncedUpdate(onUpdate);
         });
@@ -697,12 +929,15 @@ export function buildSettingsUI(onUpdate) {
         controlEl = document.createElement('input');
         controlEl.type = 'number';
         controlEl.className = 'modern-field-number';
+        controlEl.id = 'set-' + field.key;
+        controlEl.setAttribute('aria-label', field.label);
+        labelEl.htmlFor = controlEl.id;
         controlEl.min = field.min || 0;
         controlEl.max = field.max || 100;
         controlEl.value = S[field.key] !== undefined ? S[field.key] : field.default;
         controlEl.addEventListener('change', () => {
           pushStyleState();
-          S[field.key] = +controlEl.value;
+          S[field.key] = normalizeSettingValue(field.key, +controlEl.value);
           saveSettings();
           debouncedUpdate(onUpdate);
         });
@@ -711,6 +946,7 @@ export function buildSettingsUI(onUpdate) {
       row.appendChild(labelEl);
       if (controlEl) row.appendChild(controlEl);
       groupBody.appendChild(row);
+      appendFieldHint();
     });
 
     // -----------------------------------------------------------------------
@@ -740,6 +976,7 @@ export function buildSettingsUI(onUpdate) {
                       <strong>${escapeHTML(s.name || `Part ${si + 1}`)}</strong>
                       <small>(${s.qs.length} أسئلة)</small>
                     </span>
+                    <button type="button" class="btn-sec-jump" data-jump-sec="${si}" title="عرض أول سؤال في هذا القسم في المعاينة">👁 عرض</button>
                     <label class="modern-toggle-switch" title="إظهار أو إخفاء صفحة الفاصل لهذا القسم">
                       <input type="checkbox" class="sec-divider-toggle modern-toggle-input" data-sidx="${si}" ${isEnabled ? 'checked' : ''}>
                       <span class="modern-toggle-slider"></span>
@@ -782,6 +1019,15 @@ export function buildSettingsUI(onUpdate) {
           }
         });
 
+        // Studio beginner-fixes (fix #13): jump the preview to the first
+        // question of the section whose divider card this is.
+        managerWrap.addEventListener('click', (e) => {
+          const jumpBtn = e.target.closest('[data-jump-sec]');
+          if (jumpBtn) {
+            jumpPreviewToQuestion(parseInt(jumpBtn.dataset.jumpSec, 10), onUpdate);
+          }
+        });
+
         managerWrap.addEventListener('input', (e) => {
           const titleInput = e.target.closest('.sec-divider-title-input');
           if (titleInput) {
@@ -821,31 +1067,9 @@ export function buildSettingsUI(onUpdate) {
 
     accordions.forEach(acc => {
       const g = acc.dataset.group;
-      let matchesTab = false;
-
-      if (currentSettingsTab === 'all') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'presets' && g === 'presets') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'palette' && (g === 'colors' || g === 'presets')) {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'page' && g === 'page') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'typography' && (g === 'typography' || g === 'questions')) {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'essay' && g === 'essay') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'watermark' && g === 'watermark') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'cover' && (g === 'cover' || g === 'dividers')) {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'dividers' && g === 'dividers') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'headerFooter' && g === 'headerFooter') {
-        matchesTab = true;
-      } else if (currentSettingsTab === 'answers' && g === 'answers') {
-        matchesTab = true;
-      }
+      // Studio beginner-fixes (fix #16): one tab per group, 1:1 with the
+      // section title — no tab shows two groups and no group hides in a tab.
+      const matchesTab = currentSettingsTab === 'all' || g === currentSettingsTab;
 
       if (!matchesTab) {
         acc.style.display = 'none';
@@ -900,6 +1124,9 @@ export function buildSettingsUI(onUpdate) {
   });
 
   applySettingsFilter();
+
+  // Studio beginner-fixes (fix #5): apply the disabled state on first render.
+  refreshDependents();
 
   if (prevScroll) {
     host.scrollTop = prevScroll;

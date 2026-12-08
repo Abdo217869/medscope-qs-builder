@@ -110,7 +110,7 @@ export const PRESETS = {
       separator: 'dashed',
       wmType: 'image',
       wmImg: './medscope-watermark-default.png',
-      wmOp: 0.12,
+      wmOp: 0.10,
       coverLogo: true,
       coverLayout: 'band',
       coverLogoPos: 'top',
@@ -163,7 +163,7 @@ export const PRESETS = {
       separator: 'solid',
       wmType: 'image',
       wmImg: './medscope-watermark-default.png',
-      wmOp: 0.12,
+      wmOp: 0.10,
       coverLogo: true,
       coverLayout: 'center',
       coverLogoPos: 'top',
@@ -268,7 +268,7 @@ export const PRESETS = {
       separator: 'diamond',
       wmType: 'image',
       wmImg: './medscope-watermark-default.png',
-      wmOp: 0.12,
+      wmOp: 0.10,
       coverLogo: true,
       coverLayout: 'band',
       coverLogoPos: 'top',
@@ -321,7 +321,7 @@ export const PRESETS = {
       separator: 'dashed',
       wmType: 'image',
       wmImg: './medscope-watermark-default.png',
-      wmOp: 0.12,
+      wmOp: 0.10,
       coverLogo: true,
       coverLayout: 'center',
       coverLogoPos: 'top',
@@ -406,7 +406,7 @@ export const TEMPLATES = {
       secPageSub: 'Qs',
       secTitleCount: false,
       wmType: 'image',
-      wmOp: 0.16
+      wmOp: 0.10
     }
   },
   'classic-frame': {
@@ -454,7 +454,7 @@ export const TEMPLATES = {
       secPageSub: 'Qs',
       secTitleCount: false,
       wmType: 'image',
-      wmOp: 0.12
+      wmOp: 0.10
     }
   },
   editorial: {
@@ -502,7 +502,7 @@ export const TEMPLATES = {
       secPageSub: 'Qs',
       secTitleCount: false,
       wmType: 'image',
-      wmOp: 0.16
+      wmOp: 0.10
     }
   }
 };
@@ -515,11 +515,14 @@ export const SETTINGS_SCHEMA = [
     group: 'presets',
     title: 'القوالب والشكل العام',
     icon: '🎨',
+    hint: 'الستايل الأساسي (فوق) والقالب الكامل (بالأسفل) إعدادان منفصلان: اختيار قالب يطبّق شكلًا كاملًا دون تغيير الستايل المختار هنا.',
+    previewTarget: 'first-page',
     fields: [
       {
         key: 'preset',
         label: 'اختر ستايل جاهز',
         type: 'preset-cards',
+        default: 'soft',
         options: Object.values(PRESETS)
       },
       {
@@ -545,6 +548,7 @@ export const SETTINGS_SCHEMA = [
     group: 'page',
     title: 'إعدادات الصفحة والهوامش',
     icon: '📄',
+    previewTarget: 'first-page',
     fields: [
       {
         key: 'pageSize',
@@ -586,13 +590,15 @@ export const SETTINGS_SCHEMA = [
         min: 4,
         max: 30,
         step: 1,
-        unit: 'مم'
+        unit: 'مم',
+        dependsOn: { key: 'cols', min: 2 }
       },
       {
         key: 'colDivider',
         label: 'خط فاصل بين الأعمدة',
         type: 'check',
-        default: false
+        default: false,
+        dependsOn: { key: 'cols', min: 2 }
       },
       {
         key: 'marginTop',
@@ -622,7 +628,8 @@ export const SETTINGS_SCHEMA = [
         min: 6,
         max: 40,
         step: 1,
-        unit: 'مم'
+        unit: 'مم',
+        hint: 'الجهة الداخلية — ناحية التجليد (الكعب).'
       },
       {
         key: 'marginOutside',
@@ -632,13 +639,15 @@ export const SETTINGS_SCHEMA = [
         min: 6,
         max: 40,
         step: 1,
-        unit: 'مم'
+        unit: 'مم',
+        hint: 'الجهة الخارجية — بعيدًا عن التجليد.'
       },
       {
         key: 'tint',
-        label: 'خلفية دافئة (#fffcf3)',
+        label: 'خلفية دافئة بلون كريمي',
         type: 'check',
-        default: true
+        default: true,
+        hint: 'لون ورقي كريمي (#fffcf3) مريح للعين بدل الأبيض النقي.'
       },
       {
         key: 'bgColor',
@@ -660,7 +669,8 @@ export const SETTINGS_SCHEMA = [
         min: 0,
         max: 24,
         step: 1,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'pageFrame' }
       },
       {
         key: 'topBar',
@@ -676,7 +686,8 @@ export const SETTINGS_SCHEMA = [
         min: 2,
         max: 16,
         step: 1,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'topBar' }
       },
       {
         key: 'bgPattern',
@@ -695,6 +706,8 @@ export const SETTINGS_SCHEMA = [
     group: 'typography',
     title: 'الخطوط والأحجام',
     icon: '🔤',
+    hint: 'حجم خط الهيدر والفوتر يُضبط هنا أيضًا؛ نصّهما في قسم «الهيدر، الفوتر وترقيم الصفحات».',
+    previewTarget: 'first-question',
     fields: [
       {
         key: 'fontStem',
@@ -804,6 +817,7 @@ export const SETTINGS_SCHEMA = [
     group: 'questions',
     title: 'تنسيق الأسئلة والخيارات',
     icon: '🔢',
+    previewTarget: 'first-question',
     fields: [
       {
         key: 'qBadgeStyle',
@@ -917,7 +931,8 @@ export const SETTINGS_SCHEMA = [
         type: 'number',
         default: 0,
         min: 0,
-        max: 20
+        max: 20,
+        hint: 'صفر يعني: قسّم تلقائيًا حسب المحتوى.'
       }
     ]
   },
@@ -925,6 +940,8 @@ export const SETTINGS_SCHEMA = [
     group: 'colors',
     title: 'تخصيص الألوان بالتفصيل',
     icon: '🎨',
+    hint: 'اكتب كود اللون ويُطبَّق فورًا أثناء الكتابة (مثال: #d4a343). هذه نفس ألوان «بالتة الألوان السريعة» في قسم القوالب.',
+    previewTarget: 'first-page',
     fields: [
       { key: 'qColor', label: 'لون أرقام الأسئلة والبادج', type: 'color', default: '#122036' },
       { key: 'stemColor', label: 'لون رأس السؤال', type: 'color', default: '#1c2430' },
@@ -933,13 +950,15 @@ export const SETTINGS_SCHEMA = [
       { key: 'headColor', label: 'لون عناوين المواد', type: 'color', default: '#122036' },
       { key: 'hdrColor', label: 'لون الهيدر والفوتر', type: 'color', default: '#64748b' },
       { key: 'ansColor', label: 'لون الإجابة الصحيحة', type: 'color', default: '#c00000' },
-      { key: 'highlightColor', label: 'لون التظليل الأصفر', type: 'color', default: '#fef08a' }
+      { key: 'highlightColor', label: 'لون التظليل الأصفر', type: 'color', default: '#fef08a',
+        hint: 'يظهر فقط عندما يكون «شكل تمييز الإجابة الصحيحة» = تظليل أصفر.' }
     ]
   },
   {
     group: 'answers',
     title: 'ورقة الإجابات ونموذج الحل',
     icon: '🔴',
+    previewTarget: 'key',
     fields: [
       {
         key: 'markStyle',
@@ -976,7 +995,8 @@ export const SETTINGS_SCHEMA = [
           { val: 4, text: '4 أعمدة' },
           { val: 5, text: '5 أعمدة (الافتراضي)' },
           { val: 6, text: '6 أعمدة' }
-        ]
+        ],
+        dependsOn: { key: 'keyPage' }
       }
     ]
   },
@@ -984,6 +1004,7 @@ export const SETTINGS_SCHEMA = [
     group: 'essay',
     title: 'الأسئلة المقالية والتحريرية',
     icon: '📝',
+    previewTarget: 'first-question',
     fields: [
       {
         key: 'essayAnswerSpace',
@@ -1006,7 +1027,8 @@ export const SETTINGS_SCHEMA = [
         min: 1,
         max: 5,
         step: 1,
-        unit: 'أسطر'
+        unit: 'أسطر',
+        dependsOn: { key: 'essayAnswerSpace', values: ['auto'] }
       },
       {
         key: 'essayLineStyle',
@@ -1082,6 +1104,8 @@ export const SETTINGS_SCHEMA = [
     group: 'watermark',
     title: 'العلامة المائية ولوجو ميدسكوب',
     icon: '🦅',
+    hint: 'صورة اللوجو هنا هي نفسها المستخدمة في الغلاف والفواصل. إعدادات ظهور لوجو الغلاف في قسم «صفحة الغلاف وصفحات المواد».',
+    previewTarget: 'first-question',
     fields: [
       {
         key: 'wmType',
@@ -1097,27 +1121,30 @@ export const SETTINGS_SCHEMA = [
       {
         key: 'wmLogoUpload',
         label: 'لوجو الورقة (PNG / SVG / JPG)',
-        type: 'logo-uploader'
+        type: 'logo-uploader',
+        dependsOn: { key: 'wmType', values: ['image'] }
       },
       {
         key: 'wmOp',
         label: 'شفافية العلامة المائية',
         type: 'range',
-        default: 0.16,
+        default: 0.10,
         min: 0.02,
         max: 0.5,
         step: 0.01,
-        unit: ''
+        unit: '',
+        dependsOn: { key: 'wmType', values: ['image', 'text'] }
       },
       {
         key: 'wmSize',
         label: 'حجم اللوجو (px)',
         type: 'range',
-        default: 340,
+        default: 300,
         min: 100,
         max: 600,
         step: 10,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'wmType', values: ['image', 'text'] }
       },
       {
         key: 'wmPos',
@@ -1129,7 +1156,8 @@ export const SETTINGS_SCHEMA = [
           { val: 'top', text: 'أعلى الورقة' },
           { val: 'bottom', text: 'أسفل الورقة' },
           { val: 'tile', text: 'نمط متكرر مائل (Tiled)' }
-        ]
+        ],
+        dependsOn: { key: 'wmType', values: ['image', 'text'] }
       },
       {
         key: 'wmRot',
@@ -1139,13 +1167,15 @@ export const SETTINGS_SCHEMA = [
         min: -45,
         max: 45,
         step: 5,
-        unit: '°'
+        unit: '°',
+        dependsOn: { key: 'wmType', values: ['image', 'text'] }
       },
       {
         key: 'wmCover',
         label: 'ظهور العلامة المائية على صفحة الغلاف أيضًا',
         type: 'check',
-        default: false
+        default: false,
+        dependsOn: { key: 'wmType', values: ['image', 'text'] }
       },
       {
         key: 'wmTarget',
@@ -1155,8 +1185,19 @@ export const SETTINGS_SCHEMA = [
         options: [
           { val: 'all', text: 'جميع الصفحات' },
           { val: 'qs-only', text: 'صفحات الأسئلة فقط (بدون الغلاف والمفتاح)' }
-        ]
+        ],
+        dependsOn: { key: 'wmType', values: ['image', 'text'] }
       },
+    ]
+  },
+  {
+    group: 'cover',
+    title: 'صفحة الغلاف وصفحات المواد',
+    icon: '📖',
+    hint: 'لوجو الغلاف يستخدم صورة اللوجو المرفوعة في قسم «العلامة المائية ولوجو ميدسكوب».',
+    previewTarget: 'cover',
+    fields: [
+      { key: 'cover', label: 'إدراج صفحة الغلاف', type: 'check', default: true },
       { key: 'coverLogo', label: 'ظهور اللوجو في صفحة الغلاف', type: 'check', default: true },
       {
         key: 'coverLogoSize',
@@ -1166,7 +1207,8 @@ export const SETTINGS_SCHEMA = [
         min: 60,
         max: 280,
         step: 5,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'coverLogo' }
       },
       {
         key: 'coverLogoPos',
@@ -1177,7 +1219,8 @@ export const SETTINGS_SCHEMA = [
           { val: 'top', text: 'أعلى العنوان الرئيسي' },
           { val: 'middle', text: 'بين العنوان الرئيسي والعنوان الفرعي' },
           { val: 'bottom', text: 'أسفل الغلاف فوق سطر الحقوق' }
-        ]
+        ],
+        dependsOn: { key: 'coverLogo' }
       },
       {
         key: 'coverLogoShape',
@@ -1188,16 +1231,9 @@ export const SETTINGS_SCHEMA = [
           { val: 'original', text: 'طبيعي حر (Original)' },
           { val: 'circle', text: 'دائري بإطار ناعم وخلفية بيضاء (Circular Badge)' },
           { val: 'card', text: 'كارت أبيض ناعم مع ظل خفيف (Modern Card)' }
-        ]
+        ],
+        dependsOn: { key: 'coverLogo' }
       },
-    ]
-  },
-  {
-    group: 'cover',
-    title: 'صفحة الغلاف وصفحات المواد',
-    icon: '📖',
-    fields: [
-      { key: 'cover', label: 'إدراج صفحة الغلاف', type: 'check', default: true },
       {
         key: 'coverLayout',
         label: 'تنسيق تصميم الغلاف',
@@ -1262,7 +1298,8 @@ export const SETTINGS_SCHEMA = [
       { key: 'by', label: 'سطر الإعداد / الفريق', type: 'text', default: 'By: Medscope team' },
       { key: 'joinText', label: 'نص الانضمام والتواصل', type: 'text', default: 'Join us' },
       { key: 'coverQr', label: 'إدراج رمز QR Code تحت نص Join us', type: 'check', default: true },
-      { key: 'coverQrUrl', label: 'رابط أو نص الـ QR Code (تليجرام / فيسبوك / درايف)', type: 'text', default: 'https://t.me/medscope' },
+      { key: 'coverQrUrl', label: 'رابط أو نص الـ QR Code (تليجرام / فيسبوك / درايف)', type: 'text', default: 'https://t.me/medscope',
+        dependsOn: { key: 'coverQr' } },
       {
         key: 'coverQrSize',
         label: 'حجم رمز الـ QR Code (px)',
@@ -1271,22 +1308,28 @@ export const SETTINGS_SCHEMA = [
         min: 50,
         max: 160,
         step: 4,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'coverQr' }
       },
-      { key: 'coverQrLabel', label: 'نص توضيحي تحت الـ QR (اختياري)', type: 'text', default: 'Scan to join us' },
+      { key: 'coverQrLabel', label: 'نص توضيحي تحت الـ QR (اختياري)', type: 'text', default: 'Scan to join us',
+        dependsOn: { key: 'coverQr' } },
       { key: 'coverTotalQs', label: 'إظهار إجمالي عدد الأسئلة على الغلاف (Total: X Questions/MCQs)', type: 'check', default: false },
       { key: 'coverTotalQsLabel', label: 'تسمية نوع الأسئلة على الغلاف (افتراضي: Questions أو MCQs تلقائيًا)', type: 'text', default: '' }
     ]
   },
   {
     group: 'dividers',
-    title: 'الصفحات الفاصلة بين الأقسام / المواد (Section Dividers)',
+    title: 'الصفحات الفاصلة بين الأقسام / المواد',
     icon: '📑',
+    previewTarget: 'divider',
     fields: [
       { key: 'secPages', label: 'إدراج صفحات فاصلة للأقسام / المواد (Section Divider Pages)', type: 'check', default: true },
-      { key: 'secPageTitleOverride', label: 'تعديل عنوان الصفحة الفاصلة (Section Title - مثلاً Part 1 أو اكتب اسماً مخصصاً)', type: 'text', default: '' },
-      { key: 'secPageSub', label: 'النص الفرعي تحت العنوان (Subtitle - مثلاً Qs أو Questions أو اكتب none لإخفائه)', type: 'text', default: 'Qs' },
-      { key: 'secTitleCount', label: 'إظهار عدد الأسئلة بجانب العنوان (مثال: (15 Qs))', type: 'check', default: false },
+      { key: 'secPageTitleOverride', label: 'تعديل عنوان الصفحة الفاصلة (Section Title - مثلاً Part 1 أو اكتب اسماً مخصصاً)', type: 'text', default: '',
+        dependsOn: { key: 'secPages' } },
+      { key: 'secPageSub', label: 'النص الفرعي تحت العنوان (Subtitle - مثلاً Qs أو Questions أو اكتب none لإخفائه)', type: 'text', default: 'Qs',
+        dependsOn: { key: 'secPages' } },
+      { key: 'secTitleCount', label: 'إظهار عدد الأسئلة بجانب العنوان (مثال: (15 Qs))', type: 'check', default: false,
+        dependsOn: { key: 'secPages' } },
       {
         key: 'secPageLayout',
         label: 'تنسيق تصميم الصفحة الفاصلة (Divider Layout)',
@@ -1297,9 +1340,11 @@ export const SETTINGS_SCHEMA = [
           { val: 'center', text: 'توسيط كلاسيكي فخم (Center)' },
           { val: 'frame', text: 'إطار هندسي أنيق (Frame)' },
           { val: 'minimal', text: 'بسيط وهادئ (Minimal)' }
-        ]
+        ],
+        dependsOn: { key: 'secPages' }
       },
-      { key: 'secPageLogo', label: 'ظهور اللوجو في صفحات فواصل المواد', type: 'check', default: true },
+      { key: 'secPageLogo', label: 'ظهور اللوجو في صفحات فواصل المواد', type: 'check', default: true,
+        dependsOn: { key: 'secPages' } },
       {
         key: 'secPageLogoSize',
         label: 'حجم لوجو فاصل المادة (px)',
@@ -1308,7 +1353,8 @@ export const SETTINGS_SCHEMA = [
         min: 40,
         max: 160,
         step: 5,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'secPageLogo' }
       }
     ]
   },
@@ -1316,6 +1362,8 @@ export const SETTINGS_SCHEMA = [
     group: 'headerFooter',
     title: 'الهيدر، الفوتر وترقيم الصفحات',
     icon: '📑',
+    hint: 'حجم خط الهيدر والفوتر يُضبط من قسم «الخطوط والأحجام».',
+    previewTarget: 'first-page',
     fields: [
       { key: 'header', label: 'نص الهيدر العلوي', type: 'text', default: 'Dr Omar Medhat - Medscope Meetings' },
       {
@@ -1338,7 +1386,8 @@ export const SETTINGS_SCHEMA = [
         min: 12,
         max: 32,
         step: 1,
-        unit: 'px'
+        unit: 'px',
+        dependsOn: { key: 'headerLogo' }
       },
       { key: 'footer', label: 'نص الفوتر السفلي', type: 'text', default: 'Spread your wingS' },
       {
@@ -1361,8 +1410,10 @@ export const SETTINGS_SCHEMA = [
         options: [
           { val: '1', text: '1, 2, 3...' },
           { val: 'Page 1', text: 'Page 1' },
-          { val: '1 / 12', text: '1 / 12 (مع إجمالي الصفحات)' }
-        ]
+          { val: '1 / 12', text: '1 / 12 (مع الإجمالي)' }
+        ],
+        dir: 'ltr',
+        dependsOn: { key: 'pageNums' }
       },
       {
         key: 'pageNumPos',
@@ -1373,7 +1424,8 @@ export const SETTINGS_SCHEMA = [
           { val: 'center', text: 'في المنتصف' },
           { val: 'right', text: 'على اليمين' },
           { val: 'left', text: 'على اليسار' }
-        ]
+        ],
+        dependsOn: { key: 'pageNums' }
       }
     ]
   }
@@ -1390,6 +1442,22 @@ export function buildDefaultSettings() {
         def[field.key] = field.default;
       }
     });
+  });
+  return def;
+}
+
+/**
+ * Studio beginner-fixes (fix #1): defaults for ONE group only, used by the
+ * section reset button. A reset must never touch keys outside its group.
+ */
+export function getGroupDefaults(groupId) {
+  const g = SETTINGS_SCHEMA.find(x => x.group === groupId);
+  if (!g) return {};
+  const def = {};
+  g.fields.forEach(field => {
+    if (field.default !== undefined) {
+      def[field.key] = field.default;
+    }
   });
   return def;
 }
