@@ -11,6 +11,7 @@ import { jumpToQuestion, jumpToSection, togglePageEditMode, handlePageEditClick 
 import { renderExportHTML, bindExportEvents, showToast } from './src/export.js';
 import { downloadDirectPDF, scheduleBackgroundPrecompute, cancelBackgroundPrecompute, setExportQuality, updateQualityUI } from './src/pdfExporter.js';
 import { processMultipleFiles } from './src/import/fileProcessor.js';
+import { classifyReimport, collectQuestionStems, normalizeFileNameForMatch, removeQuestionsByStems } from './src/import/reimport.js';
 import { renderReportCardHTML, renderProblemsPanelHTML, bindProblemEvents, getProblemsData } from './src/problems.js';
 import { SOCIAL_LINKS } from './src/config/links.js';
 import { ensureQuestionImages, formatImageMarker } from './src/questionImages.js';
@@ -432,7 +433,7 @@ export function printMode(type) {
 /**
  * Shows in-page confirmation modal (Prompt 2 Part B5b)
  */
-export function confirmInPage(title, message) {
+export function confirmInPage(title, message, okLabel, cancelLabel) {
   return new Promise((resolve) => {
     const modal = $('#confirmModal');
     const titleEl = $('#confirmTitle');
@@ -446,12 +447,18 @@ export function confirmInPage(title, message) {
 
     titleEl.textContent = title;
     msgEl.textContent = message;
+    const prevOkLabel = btnOk.textContent;
+    const prevCancelLabel = btnCancel.textContent;
+    if (okLabel) btnOk.textContent = okLabel;
+    if (cancelLabel) btnCancel.textContent = cancelLabel;
     modal.hidden = false;
 
     const cleanup = (result) => {
       modal.hidden = true;
       btnOk.onclick = null;
       btnCancel.onclick = null;
+      btnOk.textContent = prevOkLabel;
+      btnCancel.textContent = prevCancelLabel;
       resolve(result);
     };
 
@@ -596,6 +603,7 @@ function renderFileCards() {
           const rawEl = $('#raw');
           if (rawEl) rawEl.value = '';
           reparse();
+          saveImportedFilesRegistry();
         } else {
           await reprocessAllFiles();
         }
@@ -667,6 +675,42 @@ function openOcrReviewModal(fileObj) {
   modal.style.display = 'flex';
 }
 
+
+/**
+ * Registry of imported files, persisted in localStorage (key 'mq.files').
+ * The live file list (currentFiles) is in-memory only, so without this a
+ * file imported in a previous session (and restored via the saved-work
+ * banner) would look brand-new on re-upload. Entries are {name, size,
+ * lastModified}; the registry always mirrors the live file list after a
+ * successful import, and is cleared together with it (Clear All, sample
+ * load, deleting the last file).
+ */
+const IMPORTED_FILES_KEY = 'mq.files';
+
+function loadImportedFilesRegistry() {
+  try {
+    const raw = store.get(IMPORTED_FILES_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter(e => e && typeof e.name === 'string') : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveImportedFilesRegistry() {
+  try {
+    const list = currentFiles.map(cf => ({
+      name: cf.name,
+      size: cf.size,
+      lastModified: (cf.lastModified !== undefined ? cf.lastModified : (cf._rawFile ? cf._rawFile.lastModified : undefined))
+    }));
+    store.set(IMPORTED_FILES_KEY, JSON.stringify(list));
+  } catch (e) {
+    // Registry is best-effort; a failed save must never break the import.
+  }
+}
+
 /**
  * Reprocesses loaded files after order change or deletion
  */
@@ -693,6 +737,7 @@ async function reprocessAllFiles() {
 
     reparse();
     renderFileCards();
+    saveImportedFilesRegistry();
   } catch (err) {
     console.error('Reprocess error:', err);
     currentFiles.forEach(cf => {
@@ -707,7 +752,13 @@ async function reprocessAllFiles() {
 }
 
 /**
- * Handles newly dropped or selected files
+ * Handles newly dropped or selected files.
+ *
+ * Re-import guard: a file whose (normalized) name matches an already-imported
+ * file — in the live file list, or in the registry saved from previous
+ * sessions — prompts first (Replace the old copy, or Keep both) instead of
+ * silently appending a second copy. The prompt reuses confirmInPage, the
+ * existing in-page confirmation modal.
  */
 async function handleFilesUpload(filesList) {
   if (!filesList || filesList.length === 0) return;
@@ -728,6 +779,7 @@ async function handleFilesUpload(filesList) {
     return {
       name: f.name,
       size: f.size,
+      lastModified: f.lastModified,
       extension: ext,
       status: 'reading',
       statusMessage: '',
@@ -736,29 +788,53 @@ async function handleFilesUpload(filesList) {
     };
   });
 
-  currentFiles.push(...fileObjects);
-  renderFileCards();
-  updateSystemStatusTag(`READING 1/${fileObjects.length}`, 'warn');
+  // The live list before this upload (captured before any push, so the
+  // match checks below never match the new files against themselves).
+  const liveFilesBefore = currentFiles;
+  const knownFiles = [...liveFilesBefore, ...loadImportedFilesRegistry()];
+  const reimports = fileObjects
+    .map(file => ({ file, match: classifyReimport(file, knownFiles) }))
+    .filter(r => r.match.matched);
 
-  try {
-    const rawFiles = currentFiles.map(cf => cf._rawFile).filter(Boolean);
-    const result = await processMultipleFiles(rawFiles, (fileName, progress) => {
-      const match = currentFiles.find(cf => cf.name === fileName);
-      if (match) {
-        match.progress = progress.progress || 0;
-        match.status = (progress.status === 'done') ? 'done' : (progress.status === 'failed' ? 'failed' : 'reading');
-        match.statusMessage = progress.message || '';
-        if (progress.status === 'failed') {
-          match.errorMessage = progress.message || 'فشلت القراءة';
+  // Filled in when a re-import is detected: the merged result of just the
+  // new files, and whether the new text is appended to the current raw
+  // instead of rebuilding it from the file list.
+  let newFilesResult = null;
+  let appendNewText = false;
+
+  if (reimports.length > 0) {
+    // Extract just the new files first: Replace needs their questions
+    // (stems) to find the old copy, and the extraction must run before the
+    // prompt so the choice applies to fresh text (v3 cache key — a stale
+    // pre-v3 cached extraction is never served here).
+    updateSystemStatusTag('READING...', 'warn');
+    try {
+      newFilesResult = await processMultipleFiles(
+        fileObjects.map(fo => fo._rawFile),
+        (fileName, progress) => {
+          const match = fileObjects.find(fo => fo.name === fileName);
+          if (match) {
+            match.progress = progress.progress || 0;
+            match.statusMessage = progress.message || '';
+          }
+          updateSystemStatusTag(`READING`, 'warn');
         }
-        renderFileCards();
-      }
-      updateSystemStatusTag(`READING`, 'warn');
-    });
+      );
+    } catch (err) {
+      console.error('Re-import extraction error:', err);
+      fileObjects.forEach(fo => {
+        fo.status = 'failed';
+        fo.errorMessage = err.message || 'حدث خطأ أثناء قراءة الملف';
+      });
+      currentFiles.push(...fileObjects);
+      renderFileCards();
+      showToast(err.message || 'حدث خطأ أثناء قراءة الملفات');
+      updateSystemStatusTag('ERROR', 'warn');
+      return;
+    }
 
-    // Store extracted text onto file objects for OCR review
-    result.files.forEach(extFile => {
-      const match = currentFiles.find(cf => cf.name === extFile.name);
+    newFilesResult.files.forEach(extFile => {
+      const match = fileObjects.find(fo => fo.name === extFile.name);
       if (match) {
         match.status = 'done';
         match.statusMessage = 'تم بنجاح ✓';
@@ -767,15 +843,128 @@ async function handleFilesUpload(filesList) {
       }
     });
 
-    lastMergeMessage = result.mergeMessage || '';
+    // Stems of the new files' questions, and how many of them already
+    // exist — for the prompt text and for the surgical Replace below.
+    let newStems = new Set();
+    let stemsOk = false;
+    try {
+      const newDoc = parseDocument(newFilesResult.mergedText, '', { questionTypeMode: state.questionTypeMode || 'auto' });
+      newStems = collectQuestionStems(newDoc.sections || []);
+      stemsOk = true;
+    } catch (e) {
+      // A parse failure must not block the import: fall back to the plain
+      // rebuild path (Replace then replaces the whole current content).
+      newStems = new Set();
+    }
+    const currentStems = collectQuestionStems(state.data?.sections || []);
+    let overlap = 0;
+    newStems.forEach(s => { if (currentStems.has(s)) overlap++; });
 
-    const rawEl = $('#raw');
-    if (rawEl) {
-      rawEl.value = result.mergedText;
+    const hadLiveMatch = reimports.some(r =>
+      liveFilesBefore.some(cf => normalizeFileNameForMatch(cf.name) === normalizeFileNameForMatch(r.file.name))
+    );
+    // Essay-shaped questions (sub-parts / marks) can't be separated from
+    // the raw text by stem — syncFromState would drop their parts — so a
+    // registry-only Replace falls back to replacing the whole current
+    // content when they are present.
+    const hasEssay = (state.data?.sections || []).some(s =>
+      (s.qs || []).some(q => (q.parts && q.parts.length) || (q.marks || 0) > 0)
+    );
+    const names = [...new Set(reimports.map(r => r.file.name))].join('، ');
+    const versionNote = reimports.some(r => r.match.kind === 'new-version')
+      ? ' (دي نسخة جديدة من الملف — الحجم أو التاريخ مختلف)'
+      : '';
+    const overlapNote = overlap > 0 ? ` — ${overlap} سؤال منه موجودين دلوقتي` : '';
+    let replaceWarning;
+    if (hadLiveMatch) {
+      replaceWarning = 'الاستبدال هيمسح النسخة القديمة من الملف ده بس — وأي تعديلات عملتها على أسئلتها هتضيع — ويحط الجديدة مكانها. باقي الملفات مش هتتأثر.';
+    } else if (hasEssay) {
+      replaceWarning = 'الاستبدال هيمسح الشغل الحالي كله ويحط الملف الجديد مكانه، لأن المحتوى الحالي فيه أسئلة مقالية مينفعش نفصل النسخة القديمة منها.';
+    } else {
+      replaceWarning = 'الاستبدال هيمسح النسخة القديمة من الملف ده — وأي تعديلات عملتها على أسئلتها هتضيع — ويحط الجديدة مكانها. باقي الشغل المحفوظ مش هيتأثر.';
+    }
+    const replace = await confirmInPage(
+      'الملف موجود قبل كده',
+      `الملف "${names}" اتستورد قبل كده${versionNote}${overlapNote}. ${replaceWarning} الاحتفاظ بالنسختين هيضيف الأسئلة تاني وهتظهر كمكررات.`,
+      'استبدال',
+      'الاحتفاظ بالنسختين'
+    );
+
+    if (replace) {
+      // 1) Drop the matched entries from the live file list, so the old
+      //    copy contributes no text to the rebuilt import.
+      const matchedNames = new Set(reimports.map(r => normalizeFileNameForMatch(r.file.name)));
+      currentFiles = liveFilesBefore.filter(cf => !matchedNames.has(normalizeFileNameForMatch(cf.name)));
+      // 2) When the old copy only lives in restored saved work (no live
+      //    file entry) and the content is plain MCQ, remove its questions
+      //    by stem so the rest of the saved work survives. Otherwise the
+      //    rebuild below replaces the whole current content (as warned).
+      if (!hadLiveMatch && stemsOk && !hasEssay) {
+        const cleaned = removeQuestionsByStems(state.data?.sections || [], newStems);
+        state.data = { ...(state.data || {}), sections: cleaned.sections };
+        syncFromState();
+        appendNewText = true;
+      }
+    } else if (!hadLiveMatch) {
+      // Keep both, registry-only: the normal rebuild would discard the
+      // restored content, so the new text is appended to it instead.
+      appendNewText = true;
+    }
+  }
+
+  currentFiles.push(...fileObjects);
+  renderFileCards();
+  updateSystemStatusTag(`READING 1/${fileObjects.length}`, 'warn');
+
+  try {
+    let result;
+    if (appendNewText) {
+      // #raw already holds the current content (cleaned on surgical
+      // Replace, untouched on Keep both); append the freshly extracted
+      // new text to it.
+      result = newFilesResult;
+      lastMergeMessage = result.mergeMessage || '';
+      const rawEl = $('#raw');
+      const baseText = (rawEl?.value || '').trim();
+      if (rawEl) rawEl.value = baseText ? `${baseText}\n\n\n${result.mergedText}` : result.mergedText;
+    } else {
+      const rawFiles = currentFiles.map(cf => cf._rawFile).filter(Boolean);
+      result = await processMultipleFiles(rawFiles, (fileName, progress) => {
+        const match = currentFiles.find(cf => cf.name === fileName);
+        if (match) {
+          match.progress = progress.progress || 0;
+          match.status = (progress.status === 'done') ? 'done' : (progress.status === 'failed' ? 'failed' : 'reading');
+          match.statusMessage = progress.message || '';
+          if (progress.status === 'failed') {
+            match.errorMessage = progress.message || 'فشلت القراءة';
+          }
+          renderFileCards();
+        }
+        updateSystemStatusTag(`READING`, 'warn');
+      });
+
+      // Store extracted text onto file objects for OCR review
+      result.files.forEach(extFile => {
+        const match = currentFiles.find(cf => cf.name === extFile.name);
+        if (match) {
+          match.status = 'done';
+          match.statusMessage = 'تم بنجاح ✓';
+          match._extractedText = extFile.text;
+          match._metadata = extFile.metadata;
+        }
+      });
+
+      lastMergeMessage = result.mergeMessage || '';
+
+      const rawEl = $('#raw');
+      if (rawEl) {
+        rawEl.value = result.mergedText;
+      }
     }
 
     reparse();
     renderFileCards();
+    saveImportedFilesRegistry();
 
     const totalQs = state.data?.sections?.reduce((sum, s) => sum + s.qs.length, 0) || 0;
     showToast(`تم استخراج ${totalQs} سؤال بنجاح ✓`);
@@ -805,6 +994,7 @@ function loadSample() {
   if (rawTextarea) rawTextarea.value = SAMPLE_TEXT;
   if (keyTextarea) keyTextarea.value = '';
   currentFiles = [];
+  saveImportedFilesRegistry();
   renderFileCards();
   reparse();
   setView('qs');
@@ -1255,6 +1445,7 @@ export function init() {
       if (rawTextarea) rawTextarea.value = '';
       if (keyTextarea) keyTextarea.value = '';
       currentFiles = [];
+      saveImportedFilesRegistry();
       renderFileCards();
       reparse();
       setStep(1);
