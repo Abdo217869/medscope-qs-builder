@@ -46,9 +46,10 @@ export const DEF_SETTINGS = {
   bgColor: '#fffcf3',
   title: 'End Blood 30 Qs',
   subtitle: '',
-  settingsVersion: 2,
+  settingsVersion: 3,
   exportFilename: '',
   template: 'gold-band',
+  preset: 'soft',
   by: 'By: Medscope team',
   joinText: 'Join us',
   header: 'Dr Omar Medhat - Medscope Meetings',
@@ -104,8 +105,8 @@ export const DEF_SETTINGS = {
   wmImg: DEFAULT_MEDSCOPE_LOGO,
   wmText: 'MEDSCOPE',
   wmSub: 'Spread your wingS',
-  wmOp: 0.16,
-  wmSize: 340,
+  wmOp: 0.10,
+  wmSize: 300,
   wmPos: 'center',
   wmRot: 0,
   wmCover: false,
@@ -237,15 +238,39 @@ export function redoStyle() {
 try {
   const savedSettings = JSON.parse(store.get('mq.settings') || '{}');
   Object.assign(state.settings, savedSettings);
+  // Studio beginner-fixes (fix #7): normalize a stale float artifact in the
+  // saved opacity (e.g. 0.1599999964237213) before any migration reads it.
+  if (typeof state.settings.wmOp === 'number') {
+    state.settings.wmOp = normalizeSettingValue('wmOp', state.settings.wmOp);
+  }
   // Rebuild/clean-ui migration (settingsVersion 2): adopt the new global title
   // 'End Blood 30 Qs' + empty subtitle for settings saved before this release
   // (e.g. title 'ID2' / subtitle 'Community Practical Qs'). Runs once: only
   // these two keys are touched, every other saved customization is kept.
-  if (savedSettings.settingsVersion !== 2) {
+  if ((savedSettings.settingsVersion || 0) < 2) {
     state.settings.title = 'End Blood 30 Qs';
     state.settings.subtitle = '';
     state.settings.settingsVersion = 2;
     saveSettings();
+  }
+  // Studio beginner-fixes migration (settingsVersion 3): calmer watermark
+  // defaults (opacity 0.16 -> 0.10, logo size 340/600 -> 300) so question
+  // text stays readable. Only touches values that still equal the old
+  // defaults; any customized opacity/size is left alone. Runs once.
+  if ((savedSettings.settingsVersion || 0) < 3) {
+    if (state.settings.wmOp === 0.16) state.settings.wmOp = 0.10;
+    if (state.settings.wmSize === 340 || state.settings.wmSize === 600) state.settings.wmSize = 300;
+    state.settings.settingsVersion = 3;
+    saveSettings();
+  }
+  // Studio beginner-fixes (fix #2): infer the preset key for settings saved
+  // before it existed. The preset card shown active used to be derived from
+  // theme; now it tracks the last preset the user picked.
+  if (savedSettings.preset === undefined) {
+    const savedTheme = savedSettings.theme;
+    state.settings.preset = (savedTheme && PRESETS[savedTheme])
+      ? savedTheme
+      : ((state.settings.fsStem >= 18) ? 'large' : 'soft');
   }
   // Ensure watermark type is 'image' if it was empty or old prototype 'text'
   if (!state.settings.wmType || state.settings.wmType === 'text') {
@@ -256,10 +281,6 @@ try {
   // saved before the sub-path hosting fix — DEFAULT_MEDSCOPE_LOGO is relative)
   if (!state.settings.wmImg || state.settings.wmImg === '/medscope-watermark-default.png' || state.settings.wmImg === './medscope-watermark-default.png' || state.settings.wmImg === 'idb:custom_logo') {
     state.settings.wmImg = DEFAULT_MEDSCOPE_LOGO;
-  }
-  // If opacity was old 0.08 or 0.12, upgrade to 0.16 for comfortable visibility
-  if (state.settings.wmOp === 0.08 || state.settings.wmOp === 0.12) {
-    state.settings.wmOp = 0.16;
   }
   // QR default change (Linktree): migrate a saved QR link only if it still
   // equals one of the old Telegram defaults (the code default
@@ -298,6 +319,18 @@ export async function syncLogoFromIDB(callback) {
 // Check IndexedDB for custom logo on startup
 if (typeof window !== 'undefined') {
   syncLogoFromIDB();
+}
+
+/**
+ * Studio beginner-fixes (fix #7): normalize a stored setting value so a
+ * float artifact never survives (e.g. watermark opacity 0.1599999964237213
+ * becomes a clean 0.16). Other keys pass through untouched.
+ */
+export function normalizeSettingValue(key, value) {
+  if (key === 'wmOp' && typeof value === 'number' && Number.isFinite(value)) {
+    return Math.round(value * 100) / 100;
+  }
+  return value;
 }
 
 export function saveSettings() {
