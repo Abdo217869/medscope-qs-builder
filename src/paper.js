@@ -571,7 +571,14 @@ export function renderPagesHTML(isAns) {
       </div>
     `;
 
-    return `<div class="page paper ${themeClass}${fullClass}${frameClass}${excludedClass}" data-page="${pageNumber}" style="${varsStyle};width:${P.PW}px;height:${P.PH}px">${pageActionsHTML}${topBarHTML}${headerHTML}${watermarkHTML}${footerHTML}${bodyHTML}</div>`;
+    // varsStyle carries quoted font stacks (e.g. "Source Serif 4" from the
+    // Classic preset) — escape it for the HTML attribute: a raw " would
+    // terminate style="..." early and the page would render empty. esc()
+    // decodes back to " when the browser parses the attribute, so the CSS
+    // still sees the quoted family name. (paperVars itself must keep the raw
+    // quotes: paginate.js assigns the same string to style.cssText, where
+    // &quot; would be wrong.)
+    return `<div class="page paper ${themeClass}${fullClass}${frameClass}${excludedClass}" data-page="${pageNumber}" style="${esc(varsStyle)};width:${P.PW}px;height:${P.PH}px">${pageActionsHTML}${topBarHTML}${headerHTML}${watermarkHTML}${footerHTML}${bodyHTML}</div>`;
   }).join('');
 
   return `<div class="pages-wrap" id="pagesWrap" data-pages="${totalPages}">${pagesHTML}</div>`;
