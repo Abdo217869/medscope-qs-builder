@@ -285,30 +285,33 @@ export function parse(text, keyText) {
 
     // option: must match expected sequential letter
     if (cur && optLetter && optLetter === LET[cur.opts.length]) {
-      // inline options "a) x b) y c) z" or "أ) س ب) ص"
-      if (cur.opts.length === 0) {
-        const parts = l.split(/\s+(?=(?:\[[b-hأ-ي]\]|\(?[b-hأ-ي]\s*[\).:\]/\-–]))/i);
-        if (parts.length > 1) {
-          let ok = true;
-          parts.forEach((p, k) => {
+      // Inline options on one line ("a) x b) y c) z", or "c) 6 d) 8" when a
+      // source file packs two options into one line). Split on the embedded
+      // markers and validate that the letters run sequentially from the
+      // expected next letter; if they don't, keep the whole line as a single
+      // option (its text may legitimately mention another "d)" inside).
+      const startIdx = cur.opts.length;
+      const parts = l.split(/\s+(?=(?:\[[b-hأ-ي]\]|\(?[b-hأ-ي]\s*[\).:\]/\-–]))/i);
+      if (parts.length > 1) {
+        let ok = true;
+        parts.forEach((p, k) => {
+          const mm = p.match(RE_OPT);
+          if (!mm) {
+            ok = false;
+            return;
+          }
+          const raw = mm[2] || mm[3];
+          const norm = ARABIC_OPT_LET[raw] ? ARABIC_OPT_LET[raw] : raw.toLowerCase();
+          if (norm !== LET[startIdx + k]) ok = false;
+        });
+        if (ok) {
+          parts.forEach(p => {
             const mm = p.match(RE_OPT);
-            if (!mm) {
-              ok = false;
-              return;
-            }
             const raw = mm[2] || mm[3];
             const norm = ARABIC_OPT_LET[raw] ? ARABIC_OPT_LET[raw] : raw.toLowerCase();
-            if (norm !== LET[k]) ok = false;
+            addOpt(norm, mm[4], !!mm[1]);
           });
-          if (ok) {
-            parts.forEach(p => {
-              const mm = p.match(RE_OPT);
-              const raw = mm[2] || mm[3];
-              const norm = ARABIC_OPT_LET[raw] ? ARABIC_OPT_LET[raw] : raw.toLowerCase();
-              addOpt(norm, mm[4], !!mm[1]);
-            });
-            continue;
-          }
+          continue;
         }
       }
       addOpt(optLetter, optTxt, optStar);
@@ -317,8 +320,17 @@ export function parse(text, keyText) {
 
     // question
     if ((m = l.match(RE_Q))) {
+      // A numbered line after an incomplete question is usually a heading
+      // ("3. Criteria for Screening"), not a new question — but a genuine
+      // next question must never be swallowed: a 1-option question (the
+      // source file itself is missing options) followed by the next
+      // sequential number, or by a line ending in "?", is a real question.
+      // Swallowing it used to absorb the whole next question — stem, options
+      // and image — into the previous question's last option.
+      const looksLikeNextQuestion =
+        +m[1] === (cur ? cur.num + 1 : -1) || /[?]$/.test(lClean);
       const isHeadingish =
-        (cur && mode === 'opt' && cur.opts.length < 2) ||
+        (cur && mode === 'opt' && cur.opts.length < 2 && !looksLikeNextQuestion) ||
         (cur && mode === 'stem' && cur.opts.length === 0 && +m[1] !== cur.num + 1);
       if (!isHeadingish) {
         flush();
