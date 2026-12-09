@@ -13,8 +13,19 @@ export const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.p
  * Bump when the extraction output changes shape, so files imported by an
  * older version are re-extracted instead of served from cache.
  * v2: docx embedded images are extracted and attached to their questions.
+ * v3: docx multi-line paragraphs are split on line breaks (PR #9) — files
+ * cached under v2 still hold the pre-fix glued text ("c) 6d) 8").
  */
-const EXTRACTION_CACHE_VERSION = 'v2';
+export const EXTRACTION_CACHE_VERSION = 'v3';
+
+/**
+ * Cache key for a file's extraction. The version prefix is what invalidates
+ * extractions made by older code, so a file imported before a fix is
+ * re-extracted instead of served stale from IndexedDB.
+ */
+export function buildExtractionCacheKey(file) {
+  return `${EXTRACTION_CACHE_VERSION}_${file.name}_${file.size}_${file.lastModified}`;
+}
 
 /**
  * Validates file type and returns friendly message for unsupported formats
@@ -41,7 +52,7 @@ export async function processFile(file, onProgress = null) {
   const ext = validateFileType(file);
 
   // Check IndexedDB cache first for instant re-opening
-  const fileHash = `${EXTRACTION_CACHE_VERSION}_${file.name}_${file.size}_${file.lastModified}`;
+  const fileHash = buildExtractionCacheKey(file);
   try {
     const cached = await getCachedFileExtraction(fileHash);
     if (cached && cached.text) {
