@@ -332,13 +332,17 @@ export function readDocx(buffer, options = {}) {
         }
       }
 
-      // Extract text, tabs, and brs
-      const textTokenRegex = /<w:t(?:\s+[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>/g;
+      // Extract text, tabs, and brs. Word writes <w:br /> / <w:tab /> with a
+      // space before "/>" (and sometimes <w:cr/> for a line break), so the
+      // token patterns must allow that space — otherwise the break is
+      // silently dropped and two logical lines glue together with no space
+      // ("cells12.", "filtrationd)").
+      const textTokenRegex = /<w:t(?:\s+[^>]*)?>([^<]*)<\/w:t>|<w:tab\s*\/>|<w:br\s*\/>|<w:cr\s*\/>/g;
       let tToken;
       while ((tToken = textTokenRegex.exec(rContent)) !== null) {
-        if (tToken[0] === '<w:tab/>') {
+        if (tToken[0].startsWith('<w:tab')) {
           pText += ' ';
-        } else if (tToken[0] === '<w:br/>') {
+        } else if (tToken[0].startsWith('<w:br') || tToken[0].startsWith('<w:cr')) {
           pText += '\n';
         } else if (tToken[1]) {
           const runStr = decodeXml(tToken[1]);
@@ -352,23 +356,38 @@ export function readDocx(buffer, options = {}) {
       }
     }
 
-    // Normalise typography & whitespace
-    let cleanLine = pText
-      .replace(/[\u201C\u201D]/g, '"')
-      .replace(/[\u2018\u2019]/g, "'")
-      .replace(/[\u2013\u2014]/g, '-')
-      .replace(/[\u00A0\u200E\u200F\u202F]/g, ' ')
-      .replace(/[\u00AD\u200B\u200C\u200D\uFEFF]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
+    // Normalise typography & whitespace per line segment. A paragraph can
+    // hold several logical lines separated by <w:br/> (Shift+Enter in Word:
+    // two options, or an option plus the next question stem, in one
+    // paragraph). Collapsing the whole paragraph to one line used to glue
+    // them together ("b) Macrophages c) ... 12. What is...?"), so the
+    // line-based parser never saw the embedded stem/options. Split on the
+    // line breaks instead and emit one line per segment.
+    const cleanSegments = pText
+      .split('\n')
+      .map(seg => seg
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u2013\u2014]/g, '-')
+        .replace(/[\u00A0\u200E\u200F\u202F]/g, ' ')
+        .replace(/[\u00AD\u200B\u200C\u200D\uFEFF]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim())
+      .filter(seg => seg.length > 0);
 
-    if (cleanLine) {
-      let finalLine = headingPrefix ? `${headingPrefix}${cleanLine}` : (listPrefix ? `${listPrefix}${cleanLine}` : cleanLine);
-      if (totalLen > 0 && (redLen / totalLen) > 0.6) {
+    const isMostlyRed = totalLen > 0 && (redLen / totalLen) > 0.6;
+    cleanSegments.forEach((cleanLine, segIdx) => {
+      // Heading / list prefix belongs to the first segment only.
+      let finalLine = (segIdx === 0 && headingPrefix) ? `${headingPrefix}${cleanLine}`
+        : (segIdx === 0 && listPrefix) ? `${listPrefix}${cleanLine}`
+        : cleanLine;
+      // Correct-answer mark (was: whole-paragraph red) lands on the last
+      // segment, so a single-line paragraph behaves exactly as before.
+      if (isMostlyRed && segIdx === cleanSegments.length - 1) {
         finalLine += ' ✓';
       }
       lines.push(finalLine);
-    }
+    });
 
     // Embedded images: a paragraph holding only a drawing produced no text
     // above, so it used to be silently dropped. Emit a placeholder line in
