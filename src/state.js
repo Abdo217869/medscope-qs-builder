@@ -3,6 +3,16 @@
 import { buildDefaultSettings, PRESETS, PALETTES } from './settings.schema.js';
 import { DEFAULT_MEDSCOPE_LOGO, loadStoredLogo } from './imageHelper.js';
 
+// Default QR link (cover) — the old Telegram defaults → the new Linktree default.
+// Kept as constants so the value-keyed migration and the tests share them.
+export const DEFAULT_QR_URL = 'https://linktr.ee/medscopers';
+export const OLD_QR_URLS = ['https://t.me/medscope', 'https://t.me/medscope_mentors'];
+/** Value-keyed QR migration: only a saved link still equal to one of the old
+ *  Telegram defaults is replaced; any custom link is returned untouched. */
+export function migrateQrUrl(url) {
+  return OLD_QR_URLS.includes(url) ? DEFAULT_QR_URL : url;
+}
+
 export const store = {
   get(key) {
     try {
@@ -115,7 +125,7 @@ export const DEF_SETTINGS = {
   coverExamInfo: '',
   coverTotalQs: false,
   coverQr: true,
-  coverQrUrl: 'https://t.me/medscope',
+  coverQrUrl: DEFAULT_QR_URL,
   coverQrSize: 84,
   coverQrLabel: 'Scan to join us',
 
@@ -271,6 +281,19 @@ try {
   // saved before the sub-path hosting fix — DEFAULT_MEDSCOPE_LOGO is relative)
   if (!state.settings.wmImg || state.settings.wmImg === '/medscope-watermark-default.png' || state.settings.wmImg === './medscope-watermark-default.png' || state.settings.wmImg === 'idb:custom_logo') {
     state.settings.wmImg = DEFAULT_MEDSCOPE_LOGO;
+  }
+  // QR default change (Linktree): migrate a saved QR link only if it still
+  // equals one of the old Telegram defaults (the code default
+  // 'https://t.me/medscope', and the long-standing saved value
+  // 'https://t.me/medscope_mentors'). Value-keyed, not version-keyed, so it
+  // composes with the settingsVersion 2/3 migrations in either merge order
+  // (PR #6 touches this same file) — no version bump here. Custom links are
+  // untouched, and after migrating once the saved value is the new default,
+  // so the check is false on later loads.
+  const migratedQrUrl = migrateQrUrl(state.settings.coverQrUrl);
+  if (migratedQrUrl !== state.settings.coverQrUrl) {
+    state.settings.coverQrUrl = migratedQrUrl;
+    saveSettings();
   }
   // Remove question count in Arabic from section headers
   state.settings.secTitleCount = false;
