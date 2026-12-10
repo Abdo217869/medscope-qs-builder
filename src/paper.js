@@ -4,6 +4,7 @@ import { LET } from './parser.js';
 import { state, getViewData } from './state.js';
 import { paginate, MM, getPageDimensions } from './paginate.js';
 import { generateQrSvg } from './qrHelper.js';
+import { getCoverTitle, showAnswersSuffix } from './coverTitles.js';
 import { isEssayQuestion, renderEssayQuestionHTML, splitQuestionIntoFragments } from './essay/renderEssay.js';
 import { questionImageHTML } from './questionImages.js';
 
@@ -315,7 +316,8 @@ export function buildItems(secs, isAns, S = state.settings) {
     }
 
     const ornaments = soft ? '<div class="orn">\u25C6 \u25C6 \u25C6</div>' : '';
-    const subtitleAnswers = isAns ? ' — Answers' : '';
+    const coverTitle = getCoverTitle(S, isAns);
+    const subtitleAnswers = (isAns && showAnswersSuffix(S)) ? ' — Answers' : '';
 
     const totalQsCount = secs.reduce((sum, s) => sum + s.qs.length, 0);
     const totalQsText = formatTotalQuestions(totalQsCount, S, secs);
@@ -339,7 +341,7 @@ export function buildItems(secs, isAns, S = state.settings) {
     const coverHTML = `
       <div class="cover-content cover-layout-${coverLayout} ${borderClass} ${alignClass}">
         ${logoPos === 'top' ? logoHTML : ''}
-        <h1 ${titleStyle} data-page-text="title">${esc(S.title)}</h1>
+        <h1 ${titleStyle} data-page-text="title">${esc(coverTitle)}</h1>
         ${logoPos === 'middle' ? logoHTML : ''}
         ${(S.subtitle || subtitleAnswers) ? `<h2 ${subStyle}>${esc(S.subtitle)}${subtitleAnswers}</h2>` : ''}
         ${totalQsHTML}

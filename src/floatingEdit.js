@@ -246,7 +246,8 @@ export function handleFabAction(act, ctx = {}) {
 // ---------------------------------------------------------------------------
 
 export const PAGE_TEXT_FIELDS = [
-  { key: 'title', label: 'العنوان الرئيسي', type: 'text' },
+  { key: 'title', label: 'عنوان ورقة الأسئلة', type: 'text' },
+  { key: 'answersTitle', label: 'عنوان ورقة الإجابات', type: 'text' },
   { key: 'subtitle', label: 'العنوان الفرعي', type: 'text' },
   { key: 'header', label: 'نص الهيدر العلوي', type: 'text' },
   { key: 'footer', label: 'نص الفوتر السفلي', type: 'text' },
@@ -497,7 +498,12 @@ export function handlePageEditClick(e, pageEl) {
       return true;
     }
     const keyMap = { title: 'title', header: 'header', footer: 'footer' };
-    openQuickEditPanel({ focusKey: keyMap[kind] || 'title' });
+    let focusKey = keyMap[kind] || 'title';
+    // The answers cover has its own title: clicking its title while the
+    // answers sheet is shown must open the answers title, not the
+    // questions title (otherwise the edit would leak into the other sheet).
+    if (kind === 'title' && state.view === 'as') focusKey = 'answersTitle';
+    openQuickEditPanel({ focusKey });
     return true;
   }
   return false;
