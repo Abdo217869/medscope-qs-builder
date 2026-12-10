@@ -172,17 +172,33 @@ export function renderFabHTML() {
 }
 
 export function closeFabMenus(root = document) {
-  if (!root || !root.querySelectorAll) return;
-  root.querySelectorAll('.fab-menu').forEach(m => { m.hidden = true; });
-  root.querySelectorAll('.fab-edit-wrap.open').forEach(w => {
+  // The FAB lives at body level, so a passed editor container no longer
+  // contains it — fall back to the document scope in that case.
+  const scope = (root && root.querySelector && root.querySelector('.fab-edit-wrap')) ? root : document;
+  if (!scope || !scope.querySelectorAll) return;
+  scope.querySelectorAll('.fab-menu').forEach(m => { m.hidden = true; });
+  scope.querySelectorAll('.fab-edit-wrap.open').forEach(w => {
     w.classList.remove('open');
     const b = w.querySelector('.fab-edit-btn');
     if (b) b.textContent = '✏️';
   });
 }
 
+/**
+ * Finds the FAB wrap. It lives at body level (see mountFab), so prefer the
+ * document-wide lookup; a wrap inside `container` is only a fallback for
+ * old markup.
+ */
+function fabWrap(container) {
+  if (typeof document !== 'undefined') {
+    const w = document.querySelector('.fab-edit-wrap');
+    if (w) return w;
+  }
+  return container && container.querySelector ? container.querySelector('.fab-edit-wrap') : null;
+}
+
 function toggleFabMenu(container) {
-  const wrap = container ? container.querySelector('.fab-edit-wrap') : null;
+  const wrap = fabWrap(container);
   if (!wrap) return false;
   const menu = wrap.querySelector('.fab-menu');
   if (!menu) return false;
@@ -239,6 +255,79 @@ export function handleFabAction(act, ctx = {}) {
     return true;
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Option A — mounting: the FAB lives at body level, not inside the editor.
+// ---------------------------------------------------------------------------
+// The editor HTML used to be rendered inside `.glass-card` containers whose
+// `backdrop-filter` makes them the containing block for fixed-position
+// descendants — so a `position: fixed` button inside the editor positioned
+// itself against the card and scrolled away with the content instead of
+// following the viewport. Mounting the button once as a direct child of
+// <body> (no transformed/filtered ancestor above it) restores real
+// viewport-fixed behavior in both Step 2 and the Step 3 edit tab.
+
+let fabMounted = false;
+let fabUpdateHandler = null;
+
+/**
+ * The re-render callback for FAB mutations (add question / add section).
+ * Set once by main.js; it re-renders whichever editor is visible.
+ */
+export function setFabUpdateHandler(fn) {
+  fabUpdateHandler = typeof fn === 'function' ? fn : null;
+}
+
+/**
+ * Mounts the FAB once as a direct child of <body> and wires a single
+ * document-level click handler for it. Safe to call repeatedly: a second
+ * call reuses the existing wrap (moving it out of the editor if some old
+ * markup rendered it there) and never registers a second listener.
+ */
+export function mountFab() {
+  if (typeof document === 'undefined') return null;
+  let wrap = document.querySelector('.fab-edit-wrap');
+  if (!wrap) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderFabHTML().trim();
+    wrap = tmp.firstElementChild;
+    if (!wrap) return null;
+    document.body.appendChild(wrap);
+  } else if (wrap.parentElement !== document.body) {
+    // Defensive: a copy rendered inside the editor (old markup) is moved
+    // out so its fixed positioning is relative to the viewport again.
+    document.body.appendChild(wrap);
+  }
+  if (!fabMounted) {
+    fabMounted = true;
+    document.addEventListener('click', (e) => {
+      if (!e.target || !e.target.closest) return;
+      const fabBtn = e.target.closest('[data-fab-act]');
+      if (fabBtn) {
+        handleFabAction(fabBtn.dataset.fabAct, { container: editorRoot(), onUpdate: fabUpdateHandler });
+        return;
+      }
+      // Clicking anywhere outside the button/menu closes an open menu —
+      // this also covers clicks inside the editor (the old behavior).
+      if (!e.target.closest('.fab-edit-wrap')) closeFabMenus(document);
+    });
+  }
+  return wrap;
+}
+
+/**
+ * Shows the FAB only while an editor is visible (Step 2, or the Step 3
+ * edit tab); hides it on Step 1 and on the Step 3 preview/export views.
+ * Call after every step/view change. The `hidden` attribute needs the
+ * `.fab-edit-wrap[hidden]` CSS rule — the wrap's own `display: flex`
+ * would otherwise override the UA `[hidden]` style.
+ */
+export function syncFabVisibility() {
+  if (typeof document === 'undefined') return;
+  const wrap = document.querySelector('.fab-edit-wrap');
+  if (!wrap) return;
+  wrap.hidden = !editorRoot();
 }
 
 // ---------------------------------------------------------------------------

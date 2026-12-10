@@ -4759,6 +4759,10 @@ button {
   align-items: flex-end;
   gap: 10px;
 }
+/* [hidden] must win over the wrap's own display:flex above, otherwise
+   syncFabVisibility() cannot hide the button on steps/views without an
+   editor (Step 1, Step 3 preview/export). */
+.fab-edit-wrap[hidden] { display: none; }
 .fab-edit-btn {
   width: 56px;
   height: 56px;

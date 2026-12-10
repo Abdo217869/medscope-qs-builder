@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { parse } from '../src/parser.js';
 import { qHTML } from '../src/paper.js';
 import { state, DEF_SETTINGS } from '../src/state.js';
+import { renderEditorHTML } from '../src/editor.js';
 import {
   PAGE_TEXT_FIELDS,
   addQuestionToSection,
@@ -10,8 +11,10 @@ import {
   createBlankQuestion,
   jumpToQuestion,
   jumpToSection,
+  mountFab,
   qepMatches,
-  renderFabHTML
+  renderFabHTML,
+  syncFabVisibility
 } from '../src/floatingEdit.js';
 
 describe('stable question ids (floating edit jump target)', () => {
@@ -198,5 +201,100 @@ describe('jump to card / section (jsdom)', () => {
     } finally {
       root.remove();
     }
+  });
+});
+
+describe('FAB mounted at body level (follows the viewport)', () => {
+  // Regression test: the FAB used to be rendered inside the editor HTML
+  // (renderEditorHTML), which sits inside a `.glass-card` whose
+  // `backdrop-filter` makes it the containing block for fixed-position
+  // descendants — so the `position: fixed` button positioned itself
+  // against the card and scrolled away with the content instead of
+  // following the viewport. It is now mounted once as a direct child of
+  // <body>, and only shown while an editor is visible.
+  let savedSections;
+  let savedView;
+
+  beforeEach(() => {
+    savedSections = state.data.sections;
+    savedView = state.view;
+    state.data.sections = [
+      { name: 'Physiology', qs: [
+        { id: 'q_0_0', num: 1, stem: 'What is shown?', opts: ['A', 'B', 'C', 'D'], ans: 0, expl: '' }
+      ] }
+    ];
+    document.body.innerHTML = `
+      <section id="step1"></section>
+      <section id="step2"><div id="editorHost"></div></section>
+      <section id="step3" hidden><div id="view"></div></section>`;
+  });
+
+  afterEach(() => {
+    document.querySelector('.fab-edit-wrap')?.remove();
+    document.body.innerHTML = '';
+    state.data.sections = savedSections;
+    state.view = savedView;
+  });
+
+  it('mountFab appends exactly one wrap as a direct child of body', () => {
+    const w1 = mountFab();
+    const w2 = mountFab();
+    expect(w1).toBe(w2);
+    expect(w1.parentElement).toBe(document.body);
+    expect(document.querySelectorAll('.fab-edit-wrap')).toHaveLength(1);
+  });
+
+  it('mountFab moves a stray copy rendered inside the editor out to body', () => {
+    const host = document.getElementById('editorHost');
+    host.innerHTML = renderFabHTML();
+    expect(host.querySelector('.fab-edit-wrap')).not.toBeNull();
+    const wrap = mountFab();
+    expect(wrap.parentElement).toBe(document.body);
+    expect(host.querySelector('.fab-edit-wrap')).toBeNull();
+    expect(document.querySelectorAll('.fab-edit-wrap')).toHaveLength(1);
+  });
+
+  it('renderEditorHTML no longer embeds the FAB (empty and non-empty states)', () => {
+    expect(renderEditorHTML()).not.toContain('fab-edit-wrap');
+    expect(renderEditorHTML()).not.toContain('data-fab-act');
+    state.data.sections = [];
+    expect(renderEditorHTML()).not.toContain('fab-edit-wrap');
+    expect(renderEditorHTML()).not.toContain('data-fab-act');
+  });
+
+  it('syncFabVisibility shows it on Step 2, hides it on Step 1 and Step 3 preview', () => {
+    mountFab();
+    const wrap = document.querySelector('.fab-edit-wrap');
+    syncFabVisibility();
+    expect(wrap.hidden).toBe(false);
+
+    document.getElementById('step2').hidden = true;
+    syncFabVisibility();
+    expect(wrap.hidden).toBe(true);
+
+    const s3 = document.getElementById('step3');
+    s3.hidden = false;
+    state.view = 'edit';
+    syncFabVisibility();
+    expect(wrap.hidden).toBe(false);
+
+    state.view = 'qs';
+    syncFabVisibility();
+    expect(wrap.hidden).toBe(true);
+  });
+
+  it('clicking the toggle button opens the menu via the document-level handler', () => {
+    mountFab();
+    syncFabVisibility();
+    const btn = document.querySelector('.fab-edit-btn');
+    const menu = document.querySelector('.fab-menu');
+    expect(menu.hidden).toBe(true);
+    btn.click();
+    expect(menu.hidden).toBe(false);
+    expect(document.querySelector('.fab-edit-wrap').classList.contains('open')).toBe(true);
+    // Clicking outside the button/menu closes it again.
+    document.body.click();
+    expect(menu.hidden).toBe(true);
+    expect(document.querySelector('.fab-edit-wrap').classList.contains('open')).toBe(false);
   });
 });

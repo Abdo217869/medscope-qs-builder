@@ -7,7 +7,7 @@ import { renderPagesHTML, fitZoom } from './src/paper.js';
 import { renderStats } from './src/stats.js';
 import { buildSettingsUI } from './src/settings.js';
 import { renderEditorHTML, bindEditorEvents } from './src/editor.js';
-import { jumpToQuestion, jumpToSection, togglePageEditMode, handlePageEditClick } from './src/floatingEdit.js';
+import { jumpToQuestion, jumpToSection, togglePageEditMode, handlePageEditClick, mountFab, setFabUpdateHandler, syncFabVisibility } from './src/floatingEdit.js';
 import { renderExportHTML, bindExportEvents, showToast } from './src/export.js';
 import { downloadDirectPDF, scheduleBackgroundPrecompute, cancelBackgroundPrecompute, setExportQuality, updateQualityUI } from './src/pdfExporter.js';
 import { processMultipleFiles } from './src/import/fileProcessor.js';
@@ -179,6 +179,9 @@ export function setStep(stepNum) {
   } else if (stepNum === 3) {
     renderStep3();
   }
+
+  // The floating edit button is only visible while an editor is shown.
+  syncFabVisibility();
 }
 
 /**
@@ -407,6 +410,9 @@ export function renderView() {
     const isCurrent = btn.dataset.v === currentView;
     btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
   });
+
+  // The floating edit button is only visible on the edit view.
+  syncFabVisibility();
 }
 
 /**
@@ -1783,6 +1789,16 @@ export function init() {
       }
     });
   }
+
+  // Floating edit button (Option A): mounted once at body level so its
+  // position:fixed is relative to the viewport, not the glass editor card
+  // (whose backdrop-filter made it scroll away with the content).
+  mountFab();
+  setFabUpdateHandler(() => {
+    if (activeStep === 2) renderStep2();
+    else if (activeStep === 3) renderView();
+  });
+  syncFabVisibility();
 }
 
 // Start app on DOMContentLoaded
