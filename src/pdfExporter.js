@@ -90,6 +90,23 @@ function fnv1aHex(str) {
 }
 
 /**
+ * Cache key for a rendered page image. MUST hash the FULL page HTML.
+ *
+ * The old key (`length` + first 80 chars) collided on the two covers when the
+ * questions/answers titles had equal length: "Final blood 30 Qs" vs
+ * "Final blood 30 As" (18 chars each), empty subtitle (no <h2> in either),
+ * and the " — Answers" suffix dropped because the titles differ — so both
+ * covers had identical length and identical opening tags (the title sits deep
+ * inside bodyHTML), and the answers export reused the questions cover image
+ * cached by the background precompute ('qs' runs before 'as'). A full-content
+ * hash collides only for genuinely identical pages (e.g. section dividers),
+ * where reuse is intended and must keep working.
+ */
+export function buildPageImageKey(pageHtml) {
+  return `pg_${fnv1aHex(pageHtml)}`;
+}
+
+/**
  * Computes a deterministic hash for caching.
  * Covers the real rendered content (every question's text, options, answer and
  * explanation) and every setting that can change the rendered output.
@@ -424,7 +441,7 @@ async function runExportPipeline(mode, options = {}) {
       }
 
       const pageHtml = pageEls[i].outerHTML;
-      const pageKey = `pg_${pageHtml.length}_${pageHtml.slice(0, 80)}`;
+      const pageKey = buildPageImageKey(pageHtml);
 
       let jpgBuffer = null;
       if (pageImageCache.has(pageKey)) {
