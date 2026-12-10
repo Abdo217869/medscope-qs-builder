@@ -1291,7 +1291,8 @@ export const SETTINGS_SCHEMA = [
         step: 1,
         unit: 'pt'
       },
-      { key: 'title', label: 'العنوان الرئيسي', type: 'text', default: 'End Blood 30 Qs' },
+      { key: 'title', label: 'عنوان ورقة الأسئلة', type: 'text', default: 'End Blood 30 Qs' },
+      { key: 'answersTitle', label: 'عنوان ورقة الإجابات', type: 'text', default: '' },
       { key: 'subtitle', label: 'العنوان الفرعي', type: 'text', default: '' },
       { key: 'coverDate', label: 'التاريخ / الدفعة / الفصل الدراسي (اختياري)', type: 'text', default: '' },
       { key: 'coverExamInfo', label: 'معلومات الامتحان / الكلية (اختياري)', type: 'text', default: '' },
