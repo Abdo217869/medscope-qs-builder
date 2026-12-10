@@ -10,7 +10,6 @@ import {
   processQuestionImageFile,
   deleteQuestionImageFully
 } from './questionImages.js';
-import { renderFabHTML, handleFabAction, closeFabMenus } from './floatingEdit.js';
 import { openQuestionImageCropper } from './imageCrop.js';
 
 /**
@@ -117,7 +116,7 @@ export function renderEditorHTML() {
       <div class="placeholder-icon">✏️</div>
       <h3>مفيش أسئلة لتعديلها</h3>
       <p>الصق الأسئلة أولاً في الخطوة الأولى، وستظهر هنا بطاقات التعديل.</p>
-    </div>` + renderFabHTML();
+    </div>`;
   }
 
   let h = `
@@ -289,7 +288,9 @@ export function renderEditorHTML() {
     `;
   });
 
-  h += renderFabHTML();
+  // The floating edit button lives at body level now (mountFab in
+  // floatingEdit.js); it is no longer part of the editor HTML, so it can
+  // never end up inside a glass card again.
   return h;
 }
 
@@ -390,15 +391,9 @@ export function bindEditorEvents(onSync, onUpdate, hostEl) {
   };
 
   container.onclick = (e) => {
-    // Floating edit button menu (Option A): actions live on [data-fab-act].
-    const fabBtn = e.target.closest('[data-fab-act]');
-    if (fabBtn) {
-      handleFabAction(fabBtn.dataset.fabAct, { container, onUpdate });
-      return;
-    }
-    // Clicking anywhere else in the editor closes an open FAB menu.
-    closeFabMenus(container);
-
+    // The floating edit button lives at body level now; its clicks are
+    // handled by the document-level listener in floatingEdit.js (mountFab),
+    // which also closes its menu on clicks outside it.
     const btn = e.target.closest('[data-act], #btnSync, #btnBulkToMCQ, #btnBulkToEssay');
     if (!btn) return;
 
